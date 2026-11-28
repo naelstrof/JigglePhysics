@@ -21,10 +21,9 @@ public unsafe struct JiggleTreeJobData {
     public int2 maxExtentPosition;
     
     public JiggleSimulatedPoint* points;
-    public JigglePointParameters* parameters;
     public const int MAX_POINTS = 10000;
 
-    public JiggleTreeJobData(int rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JiggleSimulatedPoint[] inputPoints, JigglePointParameters[] inputParameters) {
+    public JiggleTreeJobData(int rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JiggleSimulatedPoint[] inputPoints) {
         this.rootID = rootID;
         pointCount = (uint)inputPoints.Length;
         this.colliderIndexOffset = (uint)colliderIndexOffset;
@@ -35,23 +34,15 @@ public unsafe struct JiggleTreeJobData {
             UnsafeUtility.AlignOf<JiggleSimulatedPoint>(),
             Allocator.Persistent
         );
-        parameters = (JigglePointParameters*)UnsafeUtility.Malloc(
-            sizeof(JigglePointParameters) * pointCount,
-            UnsafeUtility.AlignOf<JigglePointParameters>(),
-            Allocator.Persistent
-        );
         fixed (JiggleSimulatedPoint* src = inputPoints) {
             UnsafeUtility.MemCpy(points, src, sizeof(JiggleSimulatedPoint) * pointCount);
-        }
-        fixed (JigglePointParameters* src = inputParameters) {
-            UnsafeUtility.MemCpy(parameters, src, sizeof(JigglePointParameters) * pointCount);
         }
 
         minExtentPosition = new int2(0);
         maxExtentPosition = new int2(0);
     }
 
-    public void Set(int newRootID, JiggleSimulatedPoint[] inputPoints, JigglePointParameters[] inputParameters, int colliderCount) {
+    public void Set(int newRootID, JiggleSimulatedPoint[] inputPoints, int colliderCount) {
         this.colliderCount = (uint)colliderCount;
         rootID = newRootID;
         if (inputPoints.Length != pointCount) {
@@ -62,24 +53,9 @@ public unsafe struct JiggleTreeJobData {
                 UnsafeUtility.AlignOf<JiggleSimulatedPoint>(),
                 Allocator.Persistent
             );
-            parameters = (JigglePointParameters*)UnsafeUtility.Malloc(
-                Marshal.SizeOf<JigglePointParameters>() * pointCount,
-                UnsafeUtility.AlignOf<JigglePointParameters>(),
-                Allocator.Persistent
-            );
         }
         fixed (JiggleSimulatedPoint* src = inputPoints) {
             UnsafeUtility.MemCpy(points, src, sizeof(JiggleSimulatedPoint) * pointCount);
-        }
-        fixed (JigglePointParameters* src = inputParameters) {
-            UnsafeUtility.MemCpy(parameters, src, sizeof(JigglePointParameters) * pointCount);
-        }
-    }
-
-    public void SetParameters(JigglePointParameters[] inputParameters) {
-        Assert.AreEqual(pointCount, inputParameters.Length);
-        fixed (JigglePointParameters* src = inputParameters) {
-            UnsafeUtility.MemCpy(parameters, src, sizeof(JigglePointParameters) * pointCount);
         }
     }
 
@@ -87,10 +63,6 @@ public unsafe struct JiggleTreeJobData {
         if (points != null) {
             JigglePhysics.FreeOnComplete((IntPtr)points);
             points = null;
-        }
-        if (parameters != null) {
-            JigglePhysics.FreeOnComplete((IntPtr)parameters);
-            parameters = null;
         }
     }
 
@@ -129,10 +101,6 @@ public unsafe struct JiggleTreeJobData {
         }
         if (points == null) {
             failReason = "Points pointer is null";
-            return false;
-        }
-        if (parameters == null) {
-            failReason = "Parameters pointer is null";
             return false;
         }
         for (int i = 0; i < pointCount; i++) {

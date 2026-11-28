@@ -10,13 +10,6 @@ public class JiggleTreeSegment {
     public JiggleTreeSegment parent { get; private set; }
     private IJiggleParameterProvider jiggleProvider;
     public JiggleRigData jiggleRigData => jiggleProvider.GetJiggleRigData();
-    
-    private static List<JigglePointParameters> parametersCache;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Initialize() {
-        parametersCache = new();
-    }
 
     public void SetParent(JiggleTreeSegment jiggleTree) {
         parent?.SetDirty();
@@ -35,19 +28,6 @@ public class JiggleTreeSegment {
     private void OnDirty(JiggleTree obj) {
         SetDirty();
     }
-
-    public void UpdateParametersIfNeeded() {
-        if (jiggleTree != null && jiggleProvider.HasAnimatedParameters) {
-            jiggleRigData.UpdateParameters(jiggleTree, parametersCache);
-        }
-    }
-    
-    public void UpdateParameters() {
-        if (jiggleTree != null) {
-            jiggleRigData.UpdateParameters(jiggleTree, parametersCache);
-        }
-    }
-    
 
     public void RegenerateJiggleTreeIfNeeded() {
         if (jiggleTree == null) {

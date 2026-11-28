@@ -44,7 +44,6 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
     public void SetBlend(float blend) {
         jiggleRigData.jiggleTreeInputParameters.blend = blend;
         jiggleRigData.jiggleTreeInputParameters.useBlend = true;
-        UpdateParameters();
     }
     
     public float GetBlend() {
@@ -86,16 +85,6 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
     public void SnapToRestPose() {
         jiggleRigData.SnapToRestPose();
     }
-    
-    /// <summary>
-    /// Sends updated parameters to the jiggle tree on the jobs side.
-    /// </summary>
-    public void UpdateParameters() {
-        if (segment == null) {
-            return;
-        }
-        segment.UpdateParameters();
-    }
 
     public bool HasAnimatedParameters {
         get => animatedParameters;
@@ -107,9 +96,6 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
             jiggleRigData = JiggleRigData.Default();
         }
         jiggleRigData.OnValidate();
-        if (Application.isPlaying) {
-            UpdateParameters();
-        }
     }
 
     private void OnDrawGizmosSelected() {
