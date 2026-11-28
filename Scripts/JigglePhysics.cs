@@ -10,7 +10,6 @@ public static class JigglePhysics {
     private static bool _globalDirty = true;
     private static readonly List<Transform> tempTransforms = new ();
     private static readonly List<JiggleSimulatedPoint> tempPoints = new();
-    private static readonly List<JigglePointParameters> tempParameters = new ();
     private static readonly List<JiggleCollider> tempColliders = new ();
     private static readonly List<Transform> tempColliderTransforms = new ();
     private static List<JiggleTreeSegment> rootJiggleTreeSegments;
@@ -39,12 +38,6 @@ public static class JigglePhysics {
             skips = Mathf.Min(skips + 1, 1);
         }
             
-        var rootJiggleTreeSegmentsCount = rootJiggleTreeSegments.Count;
-        for (int i = 0; i < rootJiggleTreeSegmentsCount; i++) {
-            var segment = rootJiggleTreeSegments[i];
-            segment.UpdateParametersIfNeeded();
-        }
-            
         jobs = GetJiggleJobs(lastFixedCurrentTime, fixedDeltaTime);
         jobs.Simulate(lastFixedCurrentTime, realTime, skips);
         skips = 0;
@@ -69,13 +62,11 @@ public static class JigglePhysics {
 
         jobs?.OnDrawGizmos();
     }
-    private static List<JigglePointParameters> parametersCache;
     
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Initialize() {
         lastFixedCurrentTime = 0f;
         accumulator = 0;
-        parametersCache = new();
         rootJiggleTreeSegments = new List<JiggleTreeSegment>();
         jiggleRootLookup = new Dictionary<Transform, JiggleTreeSegment>();
         initializedRendering = false;
@@ -232,7 +223,6 @@ public static class JigglePhysics {
         Profiler.BeginSample("JiggleTreeUtility.CreateJiggleTree");
         tempTransforms.Clear();
         tempPoints.Clear();
-        tempParameters.Clear();
         jiggleRig.GetJiggleColliders(tempColliders);
         jiggleRig.GetJiggleColliderTransforms(tempColliderTransforms);
         if (!jiggleRig.GetCacheIsValid()) jiggleRig.BuildNormalizedDistanceFromRootList();
@@ -247,7 +237,7 @@ public static class JigglePhysics {
             backProjection = jiggleRig.rootBone.position + jiggleRig.rootBone.up * 0.25f;
         }
         jiggleRig.rootBone.GetLocalPositionAndRotation(out var localPosition, out var localRotation);
-        tempPoints.Add(new JiggleSimulatedPoint() { // Back projected virtual root
+        var point = new JiggleSimulatedPoint() { // Back projected virtual root
             position = backProjection,
             lastPosition = backProjection,
             parentIndex = -1,
@@ -255,10 +245,11 @@ public static class JigglePhysics {
             animated = false,
             restPosition = localPosition,
             restRotation = localRotation
-        });
-        tempParameters.Add(jiggleRig.GetJiggleBoneParameter(0f));
+        };
+        jiggleRig.GetJiggleBoneParameter(ref point, 0f);
+        tempPoints.Add(point);
         tempTransforms.Add(jiggleRig.rootBone);
-        Visit(jiggleRig.rootBone, tempTransforms, tempPoints, tempParameters, 0, jiggleRig, backProjection, 0f, out int childIndex);
+        Visit(jiggleRig.rootBone, tempTransforms, tempPoints, 0, jiggleRig, backProjection, 0f, out int childIndex);
         if (childIndex != -1) {
             var rootPoint = tempPoints[0];
             AddChildToPoint(ref rootPoint, childIndex);
@@ -267,10 +258,10 @@ public static class JigglePhysics {
 
         Profiler.EndSample();
         if (tree != null) {
-            tree.Set(tempTransforms, tempPoints, tempParameters, tempColliderTransforms, tempColliders);
+            tree.Set(tempTransforms, tempPoints, tempColliderTransforms, tempColliders);
             return tree;
         } else {
-            return new JiggleTree(tempTransforms, tempPoints, tempParameters, tempColliderTransforms, tempColliders);
+            return new JiggleTree(tempTransforms, tempPoints, tempColliderTransforms, tempColliders);
         }
     }
 
@@ -289,7 +280,7 @@ public static class JigglePhysics {
         }
     }
 
-    private static void Visit(Transform t, List<Transform> transforms, List<JiggleSimulatedPoint> points, List<JigglePointParameters> parameters, int parentIndex, JiggleRigData lastJiggleRig, Vector3 lastPosition, float currentLength, out int newIndex) {
+    private static void Visit(Transform t, List<Transform> transforms, List<JiggleSimulatedPoint> points, int parentIndex, JiggleRigData lastJiggleRig, Vector3 lastPosition, float currentLength, out int newIndex) {
         if (t == null) {
             newIndex = -1;
             return;
@@ -305,7 +296,7 @@ public static class JigglePhysics {
                 if (validChildrenCount > 0) {
                     for (int i = 0; i < validChildrenCount; i++) {
                         var child = lastJiggleRig.GetValidChild(t, i);
-                        Visit(child, transforms, points, parameters, parentIndex, lastJiggleRig, lastPosition, currentLength, out int childIndex);
+                        Visit(child, transforms, points, parentIndex, lastJiggleRig, lastPosition, currentLength, out int childIndex);
                         if (childIndex != -1) {
                             var record = points[parentIndex];
                             AddChildToPoint(ref record, childIndex);
@@ -326,7 +317,7 @@ public static class JigglePhysics {
                         }
                     }
                     var tipPos = currentPosition + projDir;
-                    points.Add(new JiggleSimulatedPoint() { // virtual projected tip
+                    var point = new JiggleSimulatedPoint() { // virtual projected tip
                         position = tipPos,
                         lastPosition = tipPos,
                         distanceFromRoot = currentLength,
@@ -334,9 +325,11 @@ public static class JigglePhysics {
                         hasTransform = false,
                         animated = false,
                         restPosition = cache.restLocalPosition,
-                        restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y, cache.restLocalRotation.z, cache.restLocalRotation.w)
-                    });
-                    parameters.Add(lastJiggleRig.GetJiggleBoneParameter(cache.normalizedDistanceFromRoot));
+                        restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y,
+                            cache.restLocalRotation.z, cache.restLocalRotation.w)
+                    };
+                    lastJiggleRig.GetJiggleBoneParameter(ref point, cache.normalizedDistanceFromRoot);
+                    points.Add(point);
                     var record = points[parentIndex];
                     AddChildToPoint(ref record, points.Count - 1);
                     points[parentIndex] = record;
@@ -345,22 +338,11 @@ public static class JigglePhysics {
                 return;
             }
             transforms.Add(t);
-            var parameter = lastJiggleRig.GetJiggleBoneParameter(cache.normalizedDistanceFromRoot);
-            if ((lastJiggleRig.excludeRoot && t == lastJiggleRig.rootBone) || lastJiggleRig.GetIsExcluded(t)) {
-                parameter = new JigglePointParameters() {
-                    angleElasticity = 1f,
-                    lengthElasticity = 1f,
-                    rootElasticity = 1f,
-                    elasticitySoften = 0f
-                };
-            }
 
             if (points[parentIndex].hasTransform) {
                 currentLength += Vector3.Distance(lastPosition, t.position);
             }
-            
-
-            points.Add(new JiggleSimulatedPoint() { // Regular point
+            var otherPoint = new JiggleSimulatedPoint() { // Regular point
                 position = currentPosition,
                 lastPosition = currentPosition,
                 distanceFromRoot = currentLength,
@@ -369,13 +351,20 @@ public static class JigglePhysics {
                 animated = true,
                 restPosition = cache.restLocalPosition,
                 restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y, cache.restLocalRotation.z, cache.restLocalRotation.w)
-            });
-            parameters.Add(parameter);
+            };
+            lastJiggleRig.GetJiggleBoneParameter(ref otherPoint, cache.normalizedDistanceFromRoot);
+            if ((lastJiggleRig.excludeRoot && t == lastJiggleRig.rootBone) || lastJiggleRig.GetIsExcluded(t)) {
+                otherPoint.angleElasticity = 1f;
+                otherPoint.lengthElasticity = 1f;
+                otherPoint.rootElasticity = 1f;
+                otherPoint.elasticitySoften = 0f;
+            }
+            points.Add(otherPoint);
             newIndex = points.Count - 1;
             
             if (validChildrenCount == 0) {
                 transforms.Add(t);
-                points.Add(new JiggleSimulatedPoint() { // virtual projected tip
+                var point = new JiggleSimulatedPoint() { // virtual projected tip
                     position = currentPosition + (currentPosition - lastPosition),
                     lastPosition = currentPosition + (currentPosition - lastPosition),
                     distanceFromRoot = currentLength,
@@ -383,16 +372,18 @@ public static class JigglePhysics {
                     hasTransform = false,
                     animated = false,
                     restPosition = cache.restLocalPosition,
-                    restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y, cache.restLocalRotation.z, cache.restLocalRotation.w)
-                });
-                parameters.Add(lastJiggleRig.GetJiggleBoneParameter(cache.normalizedDistanceFromRoot));
+                    restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y,
+                        cache.restLocalRotation.z, cache.restLocalRotation.w)
+                };
+                lastJiggleRig.GetJiggleBoneParameter(ref point, cache.normalizedDistanceFromRoot);
+                points.Add(point);
                 var record = points[newIndex];
                 AddChildToPoint(ref record, points.Count - 1);
                 points[newIndex] = record;
             } else {
                 for (int i = 0; i < validChildrenCount; i++) {
                     var child = lastJiggleRig.GetValidChild(t, i);
-                    Visit(child, transforms, points, parameters, newIndex, lastJiggleRig, currentPosition, currentLength, out int childIndex);
+                    Visit(child, transforms, points, newIndex, lastJiggleRig, currentPosition, currentLength, out int childIndex);
                     if (childIndex != -1) {
                         var record = points[newIndex];
                         AddChildToPoint(ref record, childIndex);

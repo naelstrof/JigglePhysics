@@ -234,29 +234,9 @@ public struct JiggleRigData {
         return transformToCachedDataMap[t];
 #endif
     }
-
-    /// <summary>
-    /// Sends updated parameters to the jiggle tree on the jobs side. Uses the provided list to prevent allocations.
-    /// </summary>
-    /// <param name="tree">Tree to update</param>
-    /// <param name="parameters">empty list purely used to prevent allocations</param>
-    public void UpdateParameters(JiggleTree tree, List<JigglePointParameters> parameters) {
-        parameters.Clear();
-        var bones = tree.bones;
-        if (bones == null) {
-            return;
-        }
-        var boneCount = bones.Length;
-        for (int i = 0; i < boneCount; i++) {
-            var bone = bones[i];
-            var cache = GetCache(bone);
-            parameters.Add(GetJiggleBoneParameter(cache.normalizedDistanceFromRoot));
-        }
-        tree.SetParameters(parameters);
-    }
     
-    public JigglePointParameters GetJiggleBoneParameter(float normalizedDistanceFromRoot) {
-        return jiggleTreeInputParameters.ToJigglePointParameters(normalizedDistanceFromRoot);
+    public void GetJiggleBoneParameter(ref JiggleSimulatedPoint point, float normalizedDistanceFromRoot) {
+        jiggleTreeInputParameters.ToJigglePointParameters(ref point, normalizedDistanceFromRoot);
     }
     
     public Transform[] GetJiggleBoneTransforms() {
@@ -289,14 +269,13 @@ public struct JiggleRigData {
         Gizmos.color = new Color(0.9607844f, 0.9607844f, 0.9607844f, 1f);
         var jiggleTree = JigglePhysics.CreateJiggleTree(this, null);
         var points = jiggleTree.points;
-        var parameters = jiggleTree.parameters;
         var pointCount = points.Length;
         var cam = Camera.current;
         for (var index = 0; index < pointCount; index++) {
             var simulatedPoint = points[index];
             if (simulatedPoint.parentIndex == -1) continue;
             if (!points[simulatedPoint.parentIndex].hasTransform) continue;
-            DrawBone(points[simulatedPoint.parentIndex].position, simulatedPoint.position, jiggleTree.bones[index].lossyScale, parameters[simulatedPoint.parentIndex], cam);
+            DrawBone(points[simulatedPoint.parentIndex].position, simulatedPoint.position, jiggleTree.bones[index].lossyScale, jiggleTree.points[simulatedPoint.parentIndex].collisionRadius, jiggleTree.points[simulatedPoint.parentIndex].angleLimit, cam);
         }
     }
     
@@ -317,16 +296,16 @@ public struct JiggleRigData {
         }
     }
     
-    private void DrawBone(Vector3 boneHead, Vector3 boneTail, Vector3 boneScale, JigglePointParameters jigglePointParameters, Camera cam) {
+    private void DrawBone(Vector3 boneHead, Vector3 boneTail, Vector3 boneScale, float collisionRadius, float angleLimit, Camera cam) {
         var camForward = cam.transform.forward;
-        var scale = jigglePointParameters.collisionRadius * (boneScale.x + boneScale.y + boneScale.z)/3f;
+        var scale = collisionRadius * (boneScale.x + boneScale.y + boneScale.z)/3f;
         DrawWireDisc(boneHead, camForward, scale);
         Gizmos.DrawLine(boneHead, boneTail);
         var boneDirection = (boneTail - boneHead).normalized;
         var angleLimitScale = 0.05f;
-        DrawWireDisc(boneHead + boneDirection * (angleLimitScale * Mathf.Cos(jigglePointParameters.angleLimit * Mathf.Deg2Rad)),
+        DrawWireDisc(boneHead + boneDirection * (angleLimitScale * Mathf.Cos(angleLimit * Mathf.Deg2Rad)),
             boneDirection,
-            angleLimitScale * Mathf.Sin(jigglePointParameters.angleLimit * Mathf.Deg2Rad));
+            angleLimitScale * Mathf.Sin(angleLimit * Mathf.Deg2Rad));
     }
 #if UNITY_EDITOR
 #endif

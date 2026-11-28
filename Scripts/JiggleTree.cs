@@ -7,7 +7,6 @@ namespace GatorDragonGames.JigglePhysics {
 public class JiggleTree {
     public Transform[] bones;
     public JiggleSimulatedPoint[] points;
-    public JigglePointParameters[] parameters;
     public Transform[] personalColliderTransforms;
     public JiggleCollider[] personalColliders;
 
@@ -32,7 +31,7 @@ public class JiggleTree {
             return jiggleTreeJobData;
         }
 
-        jiggleTreeJobData = new JiggleTreeJobData(rootID, -1, 0, personalColliders.Length, points, parameters);
+        jiggleTreeJobData = new JiggleTreeJobData(rootID, -1, 0, personalColliders.Length, points);
         hasJiggleTreeStruct = true;
         return jiggleTreeJobData;
     }
@@ -83,11 +82,10 @@ public class JiggleTree {
         jiggleTreeJobData.transformIndexOffset = (uint)offset;
     }
 
-    public JiggleTree(List<Transform> bones, List<JiggleSimulatedPoint> points, List<JigglePointParameters> parameters, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
+    public JiggleTree(List<Transform> bones, List<JiggleSimulatedPoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         dirty = false;
         this.bones = bones.ToArray();
         this.points = points.ToArray();
-        this.parameters = parameters.ToArray();
         this.personalColliders = personalColliders.ToArray();
         this.personalColliderTransforms = personalColliderTransforms.ToArray();
 #if UNITY_6000_4_OR_NEWER
@@ -97,17 +95,15 @@ public class JiggleTree {
 #endif
     }
 
-    public void Set(List<Transform> bones, List<JiggleSimulatedPoint> points, List<JigglePointParameters> parameters, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
+    public void Set(List<Transform> bones, List<JiggleSimulatedPoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         var bonesCount = bones.Count;
         var pointsCount = points.Count;
         if (bonesCount == this.bones.Length && pointsCount == this.points.Length) {
             bones.CopyTo(this.bones);
             points.CopyTo(this.points);
-            parameters.CopyTo(this.parameters);
         } else {
             this.bones = bones.ToArray();
             this.points = points.ToArray();
-            this.parameters = parameters.ToArray();
         }
 
         var personalColliderTransformsCount = personalColliderTransforms.Count;
@@ -127,27 +123,10 @@ public class JiggleTree {
 #endif
         
         if (hasJiggleTreeStruct) {
-            jiggleTreeJobData.Set(rootID, this.points, this.parameters, personalCollidersCount);
+            jiggleTreeJobData.Set(rootID, this.points, personalCollidersCount);
         }
 
         dirty = false;
-    }
-
-    public void SetParameters(List<JigglePointParameters> parameters) {
-        var pointsCount = points.Length;
-        var parametersCount = parameters.Count;
-        if (pointsCount != parametersCount) {
-            Debug.LogError($"JiggleTree.SetParameters: points count {pointsCount} does not match parameters count {parametersCount}");
-            return;
-        }
-
-        for (int i = 0; i < pointsCount; i++) {
-            this.parameters[i] = parameters[i];
-        }
-        
-        if (hasJiggleTreeStruct) {
-            jiggleTreeJobData.SetParameters(this.parameters);
-        }
     }
 
     private static void DebugDrawSphere(Vector3 origin, float radius, Color color, float duration, int segments = 8) {
