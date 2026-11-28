@@ -1,11 +1,10 @@
 using System;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace GatorDragonGames.JigglePhysics {
 
-public unsafe struct JiggleSimulatedPoint {
-    public const int MAX_CHILDREN = 32;
-
+public struct JiggleSimulatedPoint {
     // Generated at runtime
     public float3 lastPosition;
     public float3 position;
@@ -19,10 +18,13 @@ public unsafe struct JiggleSimulatedPoint {
 
     // Set at initialization
     public float distanceFromRoot;
-    public int parentIndex;
-    public fixed int childrenIndices[MAX_CHILDREN];
-    public int childrenCount;
+    public short parentIndex;
+    public const int MAX_CHILDREN = 30;
+    public FixedList64Bytes<short> childrenIndices;
     public bool hasTransform;
+    public float3 restPosition;
+    public quaternion restRotation;
+    public int childrenCount => childrenIndices.Length;
 
     private static bool GetIsValid(float3 vector) {
         return !float.IsNaN(vector.x) && !float.IsNaN(vector.y) && !float.IsNaN(vector.z);
@@ -64,15 +66,11 @@ public unsafe struct JiggleSimulatedPoint {
             failReason = "distanceFromRoot is NaN";
             return false;
         }
-        if (childrenCount < 0 || childrenCount > MAX_CHILDREN) {
-            failReason = "childrenCount is outside range";
-            return false;
-        }
         if (parentIndex < -1 || parentIndex >= pointCount) {
             failReason = "parentIndex is outside range";
             return false;
         }
-        for (int i = 0; i < childrenCount; i++) {
+        for (int i = 0; i < childrenIndices.Length; i++) {
             int childIndex = childrenIndices[i];
             if (childIndex < 0 || childIndex >= pointCount) {
                 failReason = "childrenIndices is outside range";
@@ -88,7 +86,7 @@ public unsafe struct JiggleSimulatedPoint {
                $"workingPosition: {workingPosition},\n" +
                $"parentPose: {parentPose},\npose: {pose},\ndesiredLengthToParent:{desiredLengthToParent},\n" +
                $"animated: {animated},\n parentIndex: {parentIndex},\n " +
-               $"children: [{childrenIndices[0]}, ...],\n childrenCount: {childrenCount},\n hasTransform: {hasTransform})";
+               $"children: [{childrenIndices[0]}, ...],\n childrenCount: {childrenIndices.Length},\n hasTransform: {hasTransform})";
     }
 
     public void Sanitize() {

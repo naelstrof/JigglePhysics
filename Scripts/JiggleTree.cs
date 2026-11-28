@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 
 namespace GatorDragonGames.JigglePhysics {
@@ -6,8 +7,6 @@ namespace GatorDragonGames.JigglePhysics {
 public class JiggleTree {
     public Transform[] bones;
     public JiggleSimulatedPoint[] points;
-    public Vector3[] restPositions;
-    public Quaternion[] restRotations;
     public JigglePointParameters[] parameters;
     public Transform[] personalColliderTransforms;
     public JiggleCollider[] personalColliders;
@@ -42,8 +41,8 @@ public class JiggleTree {
         for(var i=0;i<points.Length;i++) {
             var bone = bones[i];
             if (!bone) continue;
-            bone.localPosition = restPositions[i];
-            bone.localRotation = restRotations[i];
+            bone.localPosition = points[i].restPosition;
+            bone.localRotation = points[i].restRotation;
         }
     }
 
@@ -62,8 +61,8 @@ public class JiggleTree {
         var bonesLength = bones.Length;
         for(int i=0;i<bonesLength;i++) {
             bones[i].GetLocalPositionAndRotation(out var pos, out var rot);
-            restPositions[i] = pos;
-            restRotations[i] = rot;
+            points[i].restPosition = pos;
+            points[i].restRotation = rot;
         }
     }
 
@@ -84,11 +83,9 @@ public class JiggleTree {
         jiggleTreeJobData.transformIndexOffset = (uint)offset;
     }
 
-    public JiggleTree(List<Transform> bones, List<JiggleSimulatedPoint> points, List<JigglePointParameters> parameters, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders, List<Vector3> restPositions, List<Quaternion> restRotations) {
+    public JiggleTree(List<Transform> bones, List<JiggleSimulatedPoint> points, List<JigglePointParameters> parameters, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         dirty = false;
         this.bones = bones.ToArray();
-        this.restPositions = restPositions.ToArray();
-        this.restRotations = restRotations.ToArray();
         this.points = points.ToArray();
         this.parameters = parameters.ToArray();
         this.personalColliders = personalColliders.ToArray();
@@ -100,21 +97,17 @@ public class JiggleTree {
 #endif
     }
 
-    public void Set(List<Transform> bones, List<JiggleSimulatedPoint> points, List<JigglePointParameters> parameters, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders, List<Vector3> restPositions, List<Quaternion> restRotations) {
+    public void Set(List<Transform> bones, List<JiggleSimulatedPoint> points, List<JigglePointParameters> parameters, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         var bonesCount = bones.Count;
         var pointsCount = points.Count;
         if (bonesCount == this.bones.Length && pointsCount == this.points.Length) {
             bones.CopyTo(this.bones);
-            restPositions.CopyTo(this.restPositions);
-            restRotations.CopyTo(this.restRotations);
             points.CopyTo(this.points);
             parameters.CopyTo(this.parameters);
         } else {
             this.bones = bones.ToArray();
             this.points = points.ToArray();
             this.parameters = parameters.ToArray();
-            this.restPositions = restPositions.ToArray();
-            this.restRotations = restRotations.ToArray();
         }
 
         var personalColliderTransformsCount = personalColliderTransforms.Count;

@@ -598,8 +598,8 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
                 };
                 var localPose = new JiggleTransform() {
                     isVirtual = !hasTransform,
-                    position = jiggleTree.restPositions[o],
-                    rotation = jiggleTree.restRotations[o],
+                    position = jiggleTree.points[o].restPosition,
+                    rotation = jiggleTree.points[o].restRotation,
                 };
                 simulateInputPosesArray[index + o] = pose;
                 restPoseTransformsArray[index + o] = localPose;
