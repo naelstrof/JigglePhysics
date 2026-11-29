@@ -1,10 +1,11 @@
 using System.Collections.Generic;
 using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 
 namespace GatorDragonGames.JigglePhysics {
 
-public class JiggleTree {
+public class JiggleTree : INativeDisposable {
     public Transform[] bones;
     public JiggleSimulatedPoint[] points;
     public Transform[] personalColliderTransforms;
@@ -50,6 +51,11 @@ public class JiggleTree {
         if (!hasJiggleTreeStruct) return;
         jiggleTreeJobData.Dispose();
         hasJiggleTreeStruct = false;
+    }
+
+    public JobHandle Dispose(JobHandle inputDeps) {
+        Dispose();
+        return inputDeps;
     }
 
     /// <summary>

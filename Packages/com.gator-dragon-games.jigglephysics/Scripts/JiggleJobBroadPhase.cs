@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace GatorDragonGames.JigglePhysics {
 [BurstCompile]
-public unsafe struct JiggleGridCell {
+public unsafe struct JiggleGridCell : INativeDisposable {
     public static int2 GetKeyForPosition(float3 position) {
         const float gridSizeMeters = 1f;
         return (int2)math.round(position.xz*(1f/gridSizeMeters));
@@ -33,6 +33,11 @@ public unsafe struct JiggleGridCell {
             UnsafeUtility.Free(colliderIndices, Allocator.Persistent);
             colliderIndices = null;
         }
+    }
+
+    public JobHandle Dispose(JobHandle inputDeps) {
+        Dispose();
+        return inputDeps;
     }
 }
 
