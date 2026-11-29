@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -29,6 +30,10 @@ public struct PoseData {
 }
 
 public class JiggleMemoryBus : INativeDisposable {
+    private sealed class JiggleTreeReferenceComparer : IEqualityComparer<JiggleTree> {
+        public bool Equals(JiggleTree x, JiggleTree y) => ReferenceEquals(x, y);
+        public int GetHashCode(JiggleTree tree) => RuntimeHelpers.GetHashCode(tree);
+    }
     // : IContainer<JiggleTreeStruct> {
     public int treeCapacity { get; private set; }
     public int transformCapacity { get; private set; }
@@ -97,6 +102,8 @@ public class JiggleMemoryBus : INativeDisposable {
 
     private List<JiggleTree> pendingProcessingAdds;
     private List<JiggleTree> pendingProcessingRemoves;
+    private readonly HashSet<JiggleTree> ownedTrees = new(new JiggleTreeReferenceComparer());
+    private bool disposed;
 
     private JiggleMemoryFragmenter memoryFragmenter;
 
@@ -836,13 +843,14 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
                 RemoveTree(tree);
                 bool found = false;
                 for (int o = 0; o < processingPendingAddCount; o++) {
-                    if (pendingProcessingAdds[o].rootID == tree.rootID) {
+                    if (ReferenceEquals(pendingProcessingAdds[o], tree)) {
                         found = true;
                         break;
                     }
                 }
                 if (!found) {
                     tree.Dispose();
+                    ownedTrees.Remove(tree);
                 }
             }
 
@@ -951,6 +959,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
     }
 
     public void ScheduleAdd(JiggleTree jiggleTree) {
+        ownedTrees.Add(jiggleTree);
         pendingCommands.Add(new AddRemoveCommand() {
             commandType = AddRemoveCommand.CommandType.Add,
             tree = jiggleTree,
@@ -965,6 +974,14 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
     }
 
     public void Dispose() {
+        if (disposed) return;
+        disposed = true;
+
+        foreach (var tree in ownedTrees) {
+            tree.DisposeImmediate();
+        }
+        ownedTrees.Clear();
+
         if (jiggleTreeStructs.IsCreated) {
             jiggleTreeStructs.Dispose();
             simulateInputPoses.Dispose();
@@ -981,14 +998,16 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
             inputPosesPrevious.Dispose();
         }
 
-        var values = broadPhaseMap.GetValueArray(Allocator.Temp);
-        var gridCells = new JiggleGridCell[values.Length];
-        values.CopyTo(gridCells);
-        values.Dispose();
-        for (int i = 0; i < gridCells.Length; i++) {
-            gridCells[i].Dispose();
+        if (broadPhaseMap.IsCreated) {
+            var values = broadPhaseMap.GetValueArray(Allocator.Temp);
+            var gridCells = new JiggleGridCell[values.Length];
+            values.CopyTo(gridCells);
+            values.Dispose();
+            for (int i = 0; i < gridCells.Length; i++) {
+                gridCells[i].Dispose();
+            }
+            broadPhaseMap.Dispose();
         }
-        broadPhaseMap.Dispose();
         if (globalCell.IsCreated) {
             var cell = globalCell.Value;
             cell.Dispose();
@@ -1002,6 +1021,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
     }
 
     public JobHandle Dispose(JobHandle inputDeps) {
+        inputDeps.Complete();
         Dispose();
         return inputDeps;
     }

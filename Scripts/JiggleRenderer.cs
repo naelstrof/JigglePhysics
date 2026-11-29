@@ -17,6 +17,8 @@ public static class JiggleRenderer {
 
     public static void OnEnable(JiggleJobs job) {
         sphereInstancer = new JiggleRenderInstancer();
+        hasHandleRender = false;
+        handleRender = default;
         //planeInstancer = new JiggleRenderInstancer();
         job.OnFinishSimulate += FlipData;
         jobPrepareRender = new JiggleJobPrepareRender() {
@@ -66,9 +68,8 @@ public static class JiggleRenderer {
         jobPrepareRender.trees = job.GetTrees(out jobPrepareRender.treeCount);
         if (job.TryGetRenderDependencies(out var handle)) {
             handleRender = jobPrepareRender.Schedule(handle);
+            hasHandleRender = true;
         }
-
-        hasHandleRender = true;
     }
 
     public static void FinishRender(Material gpuInstanceMaterial, Mesh sphere) {
@@ -76,18 +77,28 @@ public static class JiggleRenderer {
             return;
         }
         handleRender.Complete();
+        hasHandleRender = false;
         sphereInstancer.Render(jobPrepareRender.sphereBounds.Value, sphere, gpuInstanceMaterial, sphereChunks, jobPrepareRender.sphereCount.Value);
     }
 
     public static void Dispose() {
+        if (hasHandleRender) {
+            handleRender.Complete();
+        }
+        hasHandleRender = false;
+        handleRender = default;
         sphereInstancer?.Dispose();
         sphereInstancer = null;
         //planeInstancer?.Dispose();
         //planeInstancer = null;
         jobPrepareRender.Dispose();
+        jobPrepareRender = default;
         if (sphereChunks.IsCreated) {
             sphereChunks.Dispose();
         }
+        sphereChunks = default;
+        colliderBounds = default;
+        colliderCount = 0;
     }
 }
 

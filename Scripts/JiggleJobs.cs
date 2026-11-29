@@ -106,8 +106,8 @@ public class JiggleJobs {
         if (hasHandleBroadPhase) handleBroadPhase.Complete();
         if (hasHandleBroadPhaseClear) handleBroadPhaseClear.Complete();
         if (hasHandleInputInterpolate) handleInputInterpolate.Complete();
-        Free();
         _memoryBus.Dispose();
+        Free();
     }
 
     public JobHandle SchedulePoses(double timeAsDouble) {

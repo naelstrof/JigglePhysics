@@ -29,7 +29,7 @@ public class JiggleTree : INativeDisposable {
     }
 
     public void SetPointVerletSafe(int index, JigglePointVerlet verlet) {
-        pointSetCommands.Add(index, verlet);
+        pointSetCommands[index] = verlet;
     }
     
     public void SetPointVerletImmediate(int index, JigglePointVerlet verlet) {
@@ -77,6 +77,10 @@ public class JiggleTree : INativeDisposable {
 
     public void Dispose() {
         jiggleTreeJobData.Dispose();
+    }
+
+    internal void DisposeImmediate() {
+        jiggleTreeJobData.DisposeImmediate();
     }
 
     public JobHandle Dispose(JobHandle inputDeps) {
