@@ -58,6 +58,14 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
         pointCount = 0;
     }
 
+    internal void DisposeImmediate() {
+        if (points != null) {
+            UnsafeUtility.Free(points, Allocator.Persistent);
+            points = null;
+        }
+        pointCount = 0;
+    }
+
     public JobHandle Dispose(JobHandle inputDeps) {
         Dispose();
         return inputDeps;

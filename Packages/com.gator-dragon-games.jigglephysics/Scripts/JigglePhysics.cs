@@ -72,16 +72,22 @@ public static class JigglePhysics {
         jiggleRootLookup = new Dictionary<Transform, JiggleTreeSegment>();
         initializedRendering = false;
         _globalDirty = true;
+        JiggleRenderer.Dispose();
         jobs?.Dispose();
         jobs = CreateJiggleJobs(Time.fixedTimeAsDouble, Time.fixedDeltaTime);
     }
 
     public static void Dispose() {
-        jobs?.Dispose();
         JiggleRenderer.Dispose();
+        jobs?.Dispose();
         rootJiggleTreeSegments = new List<JiggleTreeSegment>();
         jiggleRootLookup = new Dictionary<Transform, JiggleTreeSegment>();
         _globalDirty = true;
+        hasRunThisFrame = false;
+        accumulator = 0;
+        lastFixedCurrentTime = 0;
+        skips = 0;
+        initializedRendering = false;
         jobs = null;
     }
 

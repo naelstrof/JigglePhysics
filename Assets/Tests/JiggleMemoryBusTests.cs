@@ -2,16 +2,29 @@ using System.Collections.Generic;
 using System.Reflection;
 using GatorDragonGames.JigglePhysics;
 using Unity.Collections;
+using Unity.Jobs;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Profiling;
 
 public class JiggleMemoryBusTests {
+    private struct ReadTreeArrayJob : IJob {
+        [ReadOnly]
+        public NativeArray<JiggleTreeJobData> trees;
+        public NativeArray<int> result;
+
+        public void Execute() {
+            result[0] = trees.Length;
+        }
+    }
     private static readonly FieldInfo DummyTransformsField = typeof(JiggleMemoryBus).GetField("dummyTransforms", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly MethodInfo InitializeJigglePhysics = typeof(JigglePhysics).GetMethod("Initialize", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly MethodInfo GetJiggleJobsMethod = typeof(JigglePhysics).GetMethod("GetJiggleJobs", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly FieldInfo JigglePhysicsJobsField = typeof(JigglePhysics).GetField("jobs", BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly FieldInfo JiggleJobsMemoryBusField = typeof(JiggleJobs).GetField("_memoryBus", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo JiggleRendererHandleField = typeof(JiggleRenderer).GetField("handleRender", BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly FieldInfo JiggleRendererHasHandleField = typeof(JiggleRenderer).GetField("hasHandleRender", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly FieldInfo JiggleRigDataField = typeof(JiggleRig).GetField("jiggleRigData", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo JiggleRigDataCacheLookupField = typeof(JiggleRigData).GetField("transformToCachedDataMap", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo JiggleRigSegmentField = typeof(JiggleRig).GetField("segment", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -86,6 +99,105 @@ public class JiggleMemoryBusTests {
     }
 
     [Test]
+    public void DisposeReleasesActivePendingCancelledAndDuplicateTrees() {
+        var activeTree = CreateTree(CreateTransform("active-root"));
+        bus.ScheduleAdd(activeTree);
+        CommitTreesRepeatedly();
+
+        var pendingTree = CreateTree(CreateTransform("pending-root"));
+        bus.ScheduleAdd(pendingTree);
+
+        var cancelledTree = CreateTree(CreateTransform("cancelled-root"));
+        bus.ScheduleAdd(cancelledTree);
+        bus.ScheduleRemove(cancelledTree);
+
+        var duplicateTree = CreateTree(CreateTransform("duplicate-root"));
+        bus.ScheduleAdd(duplicateTree);
+        bus.ScheduleAdd(duplicateTree);
+
+        var disposedBus = bus;
+        disposedBus.Dispose();
+        Assert.DoesNotThrow(disposedBus.Dispose);
+        bus = null;
+
+        AssertTreeDisposed(activeTree);
+        AssertTreeDisposed(pendingTree);
+        AssertTreeDisposed(cancelledTree);
+        AssertTreeDisposed(duplicateTree);
+    }
+
+    [Test]
+    public void DisposeReleasesReplacedTreesDuringPartialCommit() {
+        var root = CreateTransform("replacement-root");
+        var oldTree = CreateTree(root, CreateTransform("old-child"));
+        var replacement = CreateTree(root, CreateTransform("new-child"));
+
+        bus.ScheduleAdd(oldTree);
+        CommitTreesRepeatedly();
+        bus.ScheduleRemove(oldTree);
+        bus.ScheduleAdd(replacement);
+        bus.CommitTrees();
+
+        bus.Dispose();
+        bus = null;
+
+        AssertTreeDisposed(oldTree);
+        AssertTreeDisposed(replacement);
+    }
+
+    [Test]
+    public void DisposeCompletesDependencyBeforeReleasingNativeArrays() {
+        var result = new NativeArray<int>(1, Allocator.TempJob);
+        var handle = new ReadTreeArrayJob {
+            trees = bus.jiggleTreeStructs,
+            result = result,
+        }.Schedule();
+
+        try {
+            var disposeHandle = default(JobHandle);
+            Assert.DoesNotThrow(() => disposeHandle = bus.Dispose(handle));
+            Assert.IsTrue(disposeHandle.IsCompleted);
+            Assert.AreEqual(bus.treeCapacity, result[0]);
+            bus = null;
+        } finally {
+            handle.Complete();
+            if (bus != null) {
+                bus.Dispose();
+                bus = null;
+            }
+            result.Dispose();
+        }
+    }
+
+    [Test]
+    public void PhysicsShutdownCanRepeatAfterRendererInitialization() {
+        JigglePhysics.ScheduleRender();
+        var jobs = (JiggleJobs)JigglePhysicsJobsField.GetValue(null);
+        var memoryBus = (JiggleMemoryBus)JiggleJobsMemoryBusField.GetValue(jobs);
+        var result = new NativeArray<int>(1, Allocator.TempJob);
+        var handle = new ReadTreeArrayJob {
+            trees = memoryBus.jiggleTreeStructs,
+            result = result,
+        }.Schedule();
+        JiggleRendererHandleField.SetValue(null, handle);
+        JiggleRendererHasHandleField.SetValue(null, true);
+
+        try {
+            Assert.DoesNotThrow(JigglePhysics.Dispose);
+            Assert.IsTrue(handle.IsCompleted);
+            Assert.AreEqual(memoryBus.treeCapacity, result[0]);
+            Assert.IsFalse(memoryBus.jiggleTreeStructs.IsCreated);
+            Assert.DoesNotThrow(JigglePhysics.Dispose);
+        } finally {
+            handle.Complete();
+            if (JigglePhysicsJobsField.GetValue(null) != null) {
+                JigglePhysics.Dispose();
+            }
+            result.Dispose();
+        }
+    }
+
+    [Test]
     public void ReplacementKeepsOneTreeAndReusesItsTransformSlice() {
         var root = CreateTransform("replacement-root");
         var oldChild = CreateTransform("old-child");
@@ -105,6 +217,7 @@ public class JiggleMemoryBusTests {
         Assert.AreEqual(0u, liveTrees[0].transformIndexOffset);
         Assert.AreEqual(2, bus.transformCount);
         Assert.AreEqual(newChild, bus.GetTransformAccessArray()[1]);
+        AssertTreeDisposed(oldTree);
     }
 
     [Test]
@@ -585,6 +698,12 @@ public class JiggleMemoryBusTests {
         }
         Assert.Fail($"No virtual point found for bone {bone.name}.");
         return -1;
+    }
+
+    private static unsafe void AssertTreeDisposed(JiggleTree tree) {
+        tree.GetStruct(out var treeData);
+        Assert.IsTrue(treeData.points == null);
+        Assert.AreEqual(0u, treeData.pointCount);
     }
 
     private JiggleTree CreateTree(params Transform[] bones) {
