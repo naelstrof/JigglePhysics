@@ -115,6 +115,7 @@ public class JiggleMemoryBus : INativeDisposable {
 
     public int personalColliderCount;
     public int personalColliderCapacity;
+    private int pendingPersonalColliderCount;
 
     public int sceneColliderCount;
     public int sceneColliderCapacity;
@@ -450,7 +451,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
         NativeArray<PoseData>.Copy(simulationOutputPoseDataArray, simulationOutputPoseData, transformCount);
         NativeArray<PoseData>.Copy(interpolationCurrentPoseDataArray, interpolationCurrentPoseData, transformCount);
         NativeArray<PoseData>.Copy(interpolationPreviousPoseDataArray, interpolationPreviousPoseData, transformCount);
-        NativeArray<JiggleCollider>.Copy(personalColliderArray, personalColliders, personalColliderCount);
+        NativeArray<JiggleCollider>.Copy(personalColliderArray, personalColliders, System.Math.Max(personalColliderCount, pendingPersonalColliderCount));
         Profiler.EndSample();
     }
 
@@ -464,8 +465,14 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
                 transformAccessList[j] = GetDummyTransform(j);
                 transformRootAccessList[j] = GetDummyTransform(j);
             }
-            for (int j = (int)removedTree.colliderIndexOffset; j < removedTree.colliderIndexOffset + removedTree.colliderCount; j++) {
-                personalColliderTransformAccessList[j] = GetDummyTransform(j);
+            if (removedTree.colliderCount > 0) {
+                personalColliderMemoryFragmenter.Free((int)removedTree.colliderIndexOffset, (int)removedTree.colliderCount);
+                for (int j = (int)removedTree.colliderIndexOffset; j < removedTree.colliderIndexOffset + removedTree.colliderCount; j++) {
+                    personalColliderTransformAccessList[j] = GetDummyTransform(j);
+                    var collider = personalColliderArray[j];
+                    collider.enabled = false;
+                    personalColliderArray[j] = collider;
+                }
             }
             break;
         }
@@ -544,7 +551,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
                 personalColliderTransformAccessList[colliderStartIndex + i] = jiggleTree.personalColliderTransforms[i];
             }
 
-            personalColliderCount = personalColliderMemoryFragmenter.GetHighestAllocatedIndex()+1;
+            pendingPersonalColliderCount = personalColliderMemoryFragmenter.GetHighestAllocatedIndex() + 1;
         }
 
         #endregion
@@ -752,10 +759,12 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
             }
 
             preTransformCount = transformCount;
+            pendingPersonalColliderCount = personalColliderCount;
 
             for (int i = 0; i < pendingRemoveCount; i++) {
                 PreRemoveTree(pendingRemoveTrees[i]);
             }
+            pendingPersonalColliderCount = personalColliderMemoryFragmenter.GetHighestAllocatedIndex() + 1;
 
             pendingProcessingRemoves.AddRange(pendingRemoveTrees);
             pendingRemoveTrees.Clear();
@@ -854,6 +863,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
             #endregion
 
             WriteOut();
+            personalColliderCount = pendingPersonalColliderCount;
             doubleBufferTransformAccessArray.Flip();
             doubleBufferTransformRootAccessArray.Flip();
             doubleBufferPersonalColliderTransformAccessArray.Flip();
@@ -977,7 +987,11 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
             gridCells[i].Dispose();
         }
         broadPhaseMap.Dispose();
-        globalCell.Dispose();
+        if (globalCell.IsCreated) {
+            var cell = globalCell.Value;
+            cell.Dispose();
+            globalCell.Dispose();
+        }
 
         doubleBufferTransformAccessArray?.Dispose();
         doubleBufferTransformRootAccessArray?.Dispose();

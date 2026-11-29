@@ -30,9 +30,10 @@ public struct JiggleJobPrepareRender : IJob, INativeDisposable {
         float3 min = Vector3.one * 10000f;
         float3 max = Vector3.one * -10000f;
 
+        int currentCount = 0;
         for (int i = 0; i < personalColliderCount; i++) {
             var collider = personalColliders[i];
-            if (collider.type != JiggleCollider.JiggleColliderType.Sphere) {
+            if (!collider.enabled || collider.type != JiggleCollider.JiggleColliderType.Sphere) {
                 continue;
             }
             min = math.min(min, collider.localToWorldMatrix.c3.xyz - new float3(1f)*collider.worldRadius);
@@ -43,12 +44,13 @@ public struct JiggleJobPrepareRender : IJob, INativeDisposable {
                 matrix = math.mul(matrix,scaleAdjust),
                 color = new float4(1f, 0.5490196f, 0f, 1f)
             };
-            sphereChunks[i] = chunk;
+            sphereChunks[currentCount] = chunk;
+            currentCount++;
         }
 
         for (int i = 0; i < sceneColliderCount; i++) {
             var collider = sceneColliders[i];
-            if (collider.type != JiggleCollider.JiggleColliderType.Sphere) {
+            if (!collider.enabled || collider.type != JiggleCollider.JiggleColliderType.Sphere) {
                 continue;
             }
             min = math.min(min, collider.localToWorldMatrix.c3.xyz - new float3(1f)*collider.worldRadius);
@@ -59,10 +61,10 @@ public struct JiggleJobPrepareRender : IJob, INativeDisposable {
                 matrix = math.mul(matrix, scaleAdjust),
                 color = new float4(0.5450981f, 0f, 0f, 1f)
             };
-            sphereChunks[i + personalColliderCount] = chunk;
+            sphereChunks[currentCount] = chunk;
+            currentCount++;
         }
 
-        int currentCount = personalColliderCount + sceneColliderCount;
         for (var i = 0; i < treeCount; i++) {
             var tree = trees[i];
             for(var o=0;o<tree.pointCount;o++) {

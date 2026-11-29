@@ -10,7 +10,11 @@ using UnityEngine.Profiling;
 public class JiggleMemoryBusTests {
     private static readonly FieldInfo DummyTransformsField = typeof(JiggleMemoryBus).GetField("dummyTransforms", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly MethodInfo InitializeJigglePhysics = typeof(JigglePhysics).GetMethod("Initialize", BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly MethodInfo GetJiggleJobsMethod = typeof(JigglePhysics).GetMethod("GetJiggleJobs", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly FieldInfo JigglePhysicsJobsField = typeof(JigglePhysics).GetField("jobs", BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly FieldInfo JiggleRigDataField = typeof(JiggleRig).GetField("jiggleRigData", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo JiggleRigSegmentField = typeof(JiggleRig).GetField("segment", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly MethodInfo JiggleRigLateUpdate = typeof(JiggleRig).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
 
     private readonly List<GameObject> gameObjects = new();
     private readonly List<JiggleTree> trees = new();
@@ -442,6 +446,77 @@ public class JiggleMemoryBusTests {
         Assert.AreEqual(8, tailStart);
     }
 
+    [Test]
+    public void ManualAndAnimatedParameterUpdatesReachMergedTreeWithoutResettingMotion() {
+        var root = CreateTransform("parameter-root");
+        var parentBone = CreateTransform("parameter-parent-bone");
+        parentBone.SetParent(root, false);
+        parentBone.localPosition = Vector3.up;
+        var childRoot = CreateTransform("parameter-child-root");
+        childRoot.SetParent(parentBone, false);
+        childRoot.localPosition = Vector3.up;
+        var childBone = CreateTransform("parameter-child-bone");
+        childBone.SetParent(childRoot, false);
+        childBone.localPosition = Vector3.up;
+
+        var parentRig = CreateRig(root, true);
+        var childRig = CreateRig(childRoot);
+        var jobs = (JiggleJobs)GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble, Time.fixedDeltaTime });
+        var parentSegment = (JiggleTreeSegment)JiggleRigSegmentField.GetValue(parentRig);
+        var tree = parentSegment.jiggleTree;
+        trees.Add(tree);
+
+        var rootPointIndex = GetPointIndex(tree, root);
+        var parentPointIndex = GetPointIndex(tree, parentBone);
+        var childRootPointIndex = GetPointIndex(tree, childRoot);
+        var childPointIndex = GetPointIndex(tree, childBone);
+
+        var parentPoint = tree.points[parentPointIndex];
+        parentPoint.position = new float3(12f, 13f, 14f);
+        parentPoint.lastPosition = new float3(15f, 16f, 17f);
+        tree.points[parentPointIndex] = parentPoint;
+        tree.GetStruct();
+
+        var parentParameters = parentRig.GetInputParameters();
+        parentParameters.stiffness = new JiggleTreeCurvedFloat(1f) {
+            curveEnabled = true,
+            curve = AnimationCurve.Linear(0f, 0f, 1f, 1f),
+        };
+        parentRig.SetInputParameters(parentParameters);
+        parentRig.UpdateParameters();
+
+        var childParameters = childRig.GetInputParameters();
+        childParameters.stiffness = new JiggleTreeCurvedFloat(0.25f);
+        childRig.SetInputParameters(childParameters);
+        childRig.HasAnimatedParameters = true;
+        JiggleRigLateUpdate.Invoke(childRig, null);
+
+        jobs.Simulate(Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedTimeAsDouble + Time.fixedDeltaTime, 1);
+
+        Assert.AreEqual(1f, tree.points[rootPointIndex].angleElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(1f, tree.points[rootPointIndex].lengthElasticity, "The excluded root must keep its length elasticity override.");
+        Assert.AreEqual(1f, tree.points[rootPointIndex].rootElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(0f, tree.points[rootPointIndex].elasticitySoften, "The excluded root must keep its soften override.");
+        Assert.AreEqual(1f / 9f, tree.points[parentPointIndex].angleElasticity, 0.0001f,
+            "The parent rig's curve should use the point's normalized distance from its own root.");
+        Assert.AreEqual(0.0625f, tree.points[childRootPointIndex].angleElasticity, 0.0001f,
+            "The nested rig root should use the child rig's parameters.");
+        Assert.AreEqual(0.0625f, tree.points[childPointIndex].angleElasticity, 0.0001f,
+            "The nested rig's parameters should continue through its descendants.");
+        Assert.AreEqual(new float3(12f, 13f, 14f), tree.points[parentPointIndex].position);
+        Assert.AreEqual(new float3(15f, 16f, 17f), tree.points[parentPointIndex].lastPosition);
+
+        childRig.OnRemove();
+        childRig.gameObject.SetActive(false);
+        childParameters.stiffness = new JiggleTreeCurvedFloat(0f);
+        childRig.SetInputParameters(childParameters);
+        childRig.UpdateParameters();
+        GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedDeltaTime });
+
+        Assert.AreEqual(1f, tree.points[childPointIndex].angleElasticity, 0.0001f,
+            "A disabled nested rig should no longer override its parent's parameters.");
+    }
+
     private Transform CreateTransform(string name) {
         var gameObject = new GameObject(name);
         gameObjects.Add(gameObject);
@@ -453,6 +528,32 @@ public class JiggleMemoryBusTests {
         while (dummyTransforms.Count < count) {
             dummyTransforms.Add(CreateTransform($"test-dummy-{dummyTransforms.Count}"));
         }
+    }
+
+    private JiggleRig CreateRig(Transform rootBone, bool excludeRoot = false) {
+        var rigHost = CreateTransform("parameter-rig-host");
+        rigHost.gameObject.SetActive(false);
+        var rig = rigHost.gameObject.AddComponent<JiggleRig>();
+        var rigData = JiggleRigData.Default();
+        rigData.rootBone = rootBone;
+        rigData.excludeRoot = excludeRoot;
+        rigData.OnValidate();
+        JiggleRigDataField.SetValue(rig, rigData);
+        rigHost.gameObject.SetActive(true);
+        if (JiggleRigSegmentField.GetValue(rig) == null) {
+            rig.OnInitialize();
+        }
+        return rig;
+    }
+
+    private static int GetPointIndex(JiggleTree tree, Transform bone) {
+        for (int i = 0; i < tree.bones.Length; i++) {
+            if (tree.bones[i] == bone && tree.points[i].hasTransform) {
+                return i;
+            }
+        }
+        Assert.Fail($"No simulated point found for bone {bone.name}.");
+        return -1;
     }
 
     private JiggleTree CreateTree(params Transform[] bones) {
