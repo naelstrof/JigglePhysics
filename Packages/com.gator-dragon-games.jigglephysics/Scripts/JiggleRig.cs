@@ -48,25 +48,30 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
         }
     }
 
-    public void SetBlend(float blend) {
-        jiggleRigData.jiggleTreeInputParameters.blend = blend;
-        jiggleRigData.jiggleTreeInputParameters.useBlend = true;
-    }
-    
-    public float GetBlend() {
-        return jiggleRigData.jiggleTreeInputParameters.useBlend ? jiggleRigData.jiggleTreeInputParameters.blend : 1f;
-    }
-
+    /// <summary>
+    /// Gives the number of owned points in the jiggle tree. If this is not a root tree, it will return 0 as the points are owned by the root segment.
+    /// </summary>
+    /// <returns>The number of points owned by this tree</returns>
     public int GetPointCount() {
         return segment?.GetPointCount() ?? 0;
     }
     
+    /// <summary>
+    /// Gives you a copy of the point at the given index.
+    /// </summary>
+    /// <param name="index">The index, from 0 to GetPointCount()-1</param>
+    /// <returns></returns>
     public JigglePoint GetPoint(int index) {
         return segment.jiggleTree.GetPoint(index);
     }
     
-    public void SetPointVerlet(int index, JigglePointVerlet point) {
-        segment.jiggleTree.SetPointVerletSafe(index, point);
+    /// <summary>
+    /// Sets the point's verlet simulation at the given index.
+    /// </summary>
+    /// <param name="index">The index, from 0 to GetPointCount()-1</param>
+    /// <param name="verlet">The Verlet point to set.</param>
+    public void SetPointVerlet(int index, JigglePointVerlet verlet) {
+        segment.jiggleTree.SetPointVerletSafe(index, verlet);
     }
 
     public void OnInitialize() {
