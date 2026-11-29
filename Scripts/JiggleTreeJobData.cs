@@ -2,15 +2,15 @@ using System;
 using System.Runtime.InteropServices;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Assertions;
 
 namespace GatorDragonGames.JigglePhysics {
-public unsafe struct JiggleTreeJobData {
-    public static bool operator ==(JiggleTreeJobData left, JiggleTreeJobData right) => left.Equals(right);
-    public static bool operator !=(JiggleTreeJobData left, JiggleTreeJobData right) => !left.Equals(right);
 
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct JiggleTreeJobData : INativeDisposable {
     public int rootID;
     public uint pointCount;
     public uint transformIndexOffset;
@@ -21,7 +21,7 @@ public unsafe struct JiggleTreeJobData {
     public int2 maxExtentPosition;
     
     public JiggleSimulatedPoint* points;
-    public const int MAX_POINTS = 10000;
+    public const int MAX_POINTS = 2048;
 
     public JiggleTreeJobData(int rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JiggleSimulatedPoint[] inputPoints) {
         this.rootID = rootID;
@@ -30,7 +30,7 @@ public unsafe struct JiggleTreeJobData {
         this.transformIndexOffset = (uint)transformIndexOffset;
         this.colliderCount = (uint)colliderCount;
         points = (JiggleSimulatedPoint*)UnsafeUtility.Malloc(
-            sizeof(JiggleSimulatedPoint) * pointCount,
+            sizeof(JiggleSimulatedPoint) * MAX_POINTS,
             UnsafeUtility.AlignOf<JiggleSimulatedPoint>(),
             Allocator.Persistent
         );
@@ -45,15 +45,6 @@ public unsafe struct JiggleTreeJobData {
     public void Set(int newRootID, JiggleSimulatedPoint[] inputPoints, int colliderCount) {
         this.colliderCount = (uint)colliderCount;
         rootID = newRootID;
-        if (inputPoints.Length != pointCount) {
-            Dispose();
-            pointCount = (uint)inputPoints.Length;
-            points = (JiggleSimulatedPoint*)UnsafeUtility.Malloc(
-                Marshal.SizeOf<JiggleSimulatedPoint>() * pointCount,
-                UnsafeUtility.AlignOf<JiggleSimulatedPoint>(),
-                Allocator.Persistent
-            );
-        }
         fixed (JiggleSimulatedPoint* src = inputPoints) {
             UnsafeUtility.MemCpy(points, src, sizeof(JiggleSimulatedPoint) * pointCount);
         }
@@ -64,6 +55,11 @@ public unsafe struct JiggleTreeJobData {
             JigglePhysics.FreeOnComplete((IntPtr)points);
             points = null;
         }
+    }
+
+    public JobHandle Dispose(JobHandle inputDeps) {
+        Dispose();
+        return inputDeps;
     }
 
     public void OnDrawGizmosSelected() {
