@@ -5,7 +5,6 @@ using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.Assertions;
 
 namespace GatorDragonGames.JigglePhysics {
 
@@ -25,7 +24,7 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
 
     public JiggleTreeJobData(EntityId rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JigglePoint[] inputPoints) {
         this.rootID = rootID;
-        pointCount = (uint)inputPoints.Length;
+        pointCount = (uint)Mathf.Min(inputPoints.Length, MAX_POINTS);
         this.colliderIndexOffset = (uint)colliderIndexOffset;
         this.transformIndexOffset = (uint)transformIndexOffset;
         this.colliderCount = (uint)colliderCount;
@@ -44,7 +43,7 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
 
     public void Set(EntityId newRootID, JigglePoint[] inputPoints, int pointCount, int colliderCount) {
         this.colliderCount = (uint)colliderCount;
-        this.pointCount = (uint)pointCount;
+        this.pointCount = (uint)Mathf.Min(pointCount, MAX_POINTS);
         rootID = newRootID;
         fixed (JigglePoint* src = inputPoints) {
             UnsafeUtility.MemCpy(points, src, sizeof(JigglePoint) * pointCount);
