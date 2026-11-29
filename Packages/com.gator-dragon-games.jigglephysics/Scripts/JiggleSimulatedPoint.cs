@@ -4,6 +4,22 @@ using Unity.Mathematics;
 
 namespace GatorDragonGames.JigglePhysics {
 
+public struct JiggleSimulationParameters {
+    public float rootElasticity;
+    public float angleElasticity;
+    public bool angleLimited;
+    public float angleLimit;
+    public float angleLimitSoften;
+    public float lengthElasticity;
+    public float elasticitySoften;
+    public float gravityMultiplier;
+    public float blend;
+    public float airDrag;
+    public float drag;
+    public float ignoreRootMotion;
+    public float collisionRadius;
+}
+
 public struct JiggleSimulatedPoint {
     // Generated at runtime
     public float3 lastPosition;
@@ -26,20 +42,7 @@ public struct JiggleSimulatedPoint {
     public quaternion restRotation;
     public int childrenCount => childrenIndices.Length;
     
-    // parameters!
-    public float rootElasticity;
-    public float angleElasticity;
-    public bool angleLimited;
-    public float angleLimit;
-    public float angleLimitSoften;
-    public float lengthElasticity;
-    public float elasticitySoften;
-    public float gravityMultiplier;
-    public float blend;
-    public float airDrag;
-    public float drag;
-    public float ignoreRootMotion;
-    public float collisionRadius;
+    public JiggleSimulationParameters parameters;
 
     private static bool GetIsValid(float3 vector) {
         return !float.IsNaN(vector.x) && !float.IsNaN(vector.y) && !float.IsNaN(vector.z);

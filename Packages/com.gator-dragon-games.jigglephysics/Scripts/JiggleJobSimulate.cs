@@ -95,7 +95,7 @@ public struct JiggleJobSimulate : IJobFor {
                 point.parentPose = parent.pose;
                 point.desiredLengthToParent = math.distance(point.pose, parent.pose);
                 var averagePointScale = (math.abs(inputPose.scale.x) + math.abs(inputPose.scale.y) + math.abs(inputPose.scale.z)) / 3f;
-                point.worldRadius = point.collisionRadius * averagePointScale;
+                point.worldRadius = point.parameters.collisionRadius * averagePointScale;
                 min = math.min(min, point.position-new float3(point.worldRadius));
                 max = math.max(max, point.position+new float3(point.worldRadius));
             } else {
@@ -124,8 +124,8 @@ public struct JiggleJobSimulate : IJobFor {
             if (point.parentIndex == -1) {
                 continue;
             }
-            point.lastPosition += rootDelta * point.ignoreRootMotion;
-            point.position += rootDelta * point.ignoreRootMotion;
+            point.lastPosition += rootDelta * point.parameters.ignoreRootMotion;
+            point.position += rootDelta * point.parameters.ignoreRootMotion;
             tree.points[i] = point;
         }
         
@@ -134,6 +134,7 @@ public struct JiggleJobSimulate : IJobFor {
             if (point.parentIndex == -1) {
                 continue;
             }
+            var pointParameters = point.parameters;
             var parent = tree.points[point.parentIndex];
 
             //point->debug = pointLocalPosition;
@@ -145,15 +146,16 @@ public struct JiggleJobSimulate : IJobFor {
             var velocity = delta - localSpaceVelocity;
             if (parent.parentIndex != -1) {
                 var parentPoint = &tree.points[point.parentIndex];
+                var parentParameters = parentPoint->parameters;
                 point.workingPosition = point.position
-                                         + velocity * (1f - parentPoint->airDrag)
-                                         +localSpaceVelocity * (1f - parentPoint->drag)
-                                         + gravity * parentPoint->gravityMultiplier * deltaTimeSquared * inverseScaleFactor;
+                                         + velocity * (1f - parentParameters.airDrag)
+                                         +localSpaceVelocity * (1f - parentParameters.drag)
+                                         + gravity * parentParameters.gravityMultiplier * deltaTimeSquared * inverseScaleFactor;
             } else {
                 point.workingPosition = point.position
-                                         + velocity * (1f - point.airDrag)
-                                         +localSpaceVelocity * (1f - point.drag)
-                                         + gravity * point.gravityMultiplier * deltaTimeSquared * inverseScaleFactor;
+                                         + velocity * (1f - pointParameters.airDrag)
+                                         +localSpaceVelocity * (1f - pointParameters.drag)
+                                         + gravity * pointParameters.gravityMultiplier * deltaTimeSquared * inverseScaleFactor;
             }
             tree.points[i] = point;
         }
@@ -215,9 +217,10 @@ public struct JiggleJobSimulate : IJobFor {
                     depenetrationVector = (depenetrationVector+depenetrationVector2)*0.5f;
                     depenetrationVector = math.normalizesafe(depenetrationVector, new float3(0,0,1)) * math.max(mag1, mag2);
                 }
-                if (!(otherPoint->angleElasticity == 1f
-                      && otherPoint->rootElasticity == 1f
-                      && otherPoint->lengthElasticity == 1f)) {
+                var otherPointParameters = otherPoint->parameters;
+                if (!(otherPointParameters.angleElasticity == 1f
+                      && otherPointParameters.rootElasticity == 1f
+                      && otherPointParameters.lengthElasticity == 1f)) {
                     return depenetrationVector;
                 }
                 break;
@@ -260,9 +263,10 @@ public struct JiggleJobSimulate : IJobFor {
                     cap_depenetrationVector = (cap_depenetrationVector + cap_depenetrationVector2) * 0.5f;
                     cap_depenetrationVector = math.normalizesafe(cap_depenetrationVector, new float3(0, 0, 1)) * math.max(mag1, mag2);
                 }
-                if (!(otherPoint->angleElasticity == 1f
-                      && otherPoint->rootElasticity == 1f
-                      && otherPoint->lengthElasticity == 1f)) {
+                var otherPointParameters = otherPoint->parameters;
+                if (!(otherPointParameters.angleElasticity == 1f
+                      && otherPointParameters.rootElasticity == 1f
+                      && otherPointParameters.lengthElasticity == 1f)) {
                     return cap_depenetrationVector;
                 }
                 break;
@@ -278,9 +282,10 @@ public struct JiggleJobSimulate : IJobFor {
                     return float3.zero;
                 }
                 var plane_depenetrationVector = planeNormal * penetration;
-                if (!(otherPoint->angleElasticity == 1f
-                      && otherPoint->rootElasticity == 1f
-                      && otherPoint->lengthElasticity == 1f)) {
+                var otherPointParameters = otherPoint->parameters;
+                if (!(otherPointParameters.angleElasticity == 1f
+                      && otherPointParameters.rootElasticity == 1f
+                      && otherPointParameters.lengthElasticity == 1f)) {
                     return plane_depenetrationVector;
                 }
                 break;
@@ -419,8 +424,7 @@ public struct JiggleJobSimulate : IJobFor {
 
             if (parent->parentIndex == -1) {
                 var child = tree.points[point->childrenIndices[0]];
-                point->workingPosition = point->workingPosition = math.lerp(point->workingPosition, point->pose,
-                    point->rootElasticity * point->rootElasticity);
+                point->workingPosition = point->workingPosition = math.lerp(point->workingPosition, point->pose, point->parameters.rootElasticity * point->parameters.rootElasticity);
                 var head = point->pose;
                 var tail = child.pose;
                 var diffasdf = head - tail;
@@ -436,7 +440,7 @@ public struct JiggleJobSimulate : IJobFor {
                 // Back-propagated motion specifically for collision enabled chains
                 var child = tree.points+point->childrenIndices[0];
                 if (child->hasTransform) {
-                    var child_length_elasticity = point->lengthElasticity * point->lengthElasticity;
+                    var child_length_elasticity = point->parameters.lengthElasticity * point->parameters.lengthElasticity;
                     var parentToChildPose = child->pose - parent->pose;
                     var parentToChild = child->workingPosition - parent->workingPosition;
                     var parentToChildPoseNormalized = math.normalizesafe(parentToChildPose, new float3(0,0,1));
@@ -462,7 +466,7 @@ public struct JiggleJobSimulate : IJobFor {
                     //errorBackwardConstraint = math.min(errorBackwardConstraint, 1.0f);
                     //errorBackwardConstraint = math.pow(errorBackwardConstraint, parent->parameters.elasticitySoften);
                     var notFoldedBack = math.clamp(-math.dot(math.normalizesafe(parent->workingPosition - point->workingPosition), math.normalizesafe(child->workingPosition - point->workingPosition))+1f,0f,1f);
-                    var childAngleElasticity = point->angleElasticity * point->angleElasticity;
+                    var childAngleElasticity = point->parameters.angleElasticity * point->parameters.angleElasticity;
                     point->workingPosition = math.lerp(point->workingPosition, targetPos, childAngleElasticity * notFoldedBack);
 
                     //point->workingPosition = math.lerp(point->workingPosition, backward_constraint, notFoldedBack);
@@ -478,7 +482,7 @@ public struct JiggleJobSimulate : IJobFor {
                 var parentParent = tree.points+parent->parentIndex;
                 parentParentWorkingPosition = parentParent->workingPosition;
             }
-            var length_elasticity = parent->lengthElasticity * parent->lengthElasticity;
+            var length_elasticity = parent->parameters.lengthElasticity * parent->parameters.lengthElasticity;
             var parentAimPose = math.normalizesafe(point->parentPose - parent->parentPose, new float3(0,0,1));
             var parentAim = math.normalizesafe(parent->workingPosition - parentParentWorkingPosition, new float3(0,0,1));
             if (parent->parentIndex != -1) {
@@ -497,9 +501,9 @@ public struct JiggleJobSimulate : IJobFor {
                 error /= currentLength;
             }
             error = math.min(error, 1.0f);
-            error = math.pow(error, parent->elasticitySoften);
+            error = math.pow(error, parent->parameters.elasticitySoften);
             for (int j = 0; j < timeIncrements; j++) {
-                point->workingPosition = math.lerp(point->workingPosition, desiredPosition, parent->angleElasticity * error);
+                point->workingPosition = math.lerp(point->workingPosition, desiredPosition, parent->parameters.angleElasticity * error);
             }
 
             #endregion
@@ -518,7 +522,7 @@ public struct JiggleJobSimulate : IJobFor {
             
             #region Angle Limit Constraint
 
-            if (parent->angleLimited) {
+            if (parent->parameters.angleLimited) {
                 var angleLimitParentAimPose = math.normalizesafe(point->parentPose - parent->parentPose, new float3(0,0,1));
                 var angleLimitParentAim = math.normalizesafe(parent->workingPosition - parentParentWorkingPosition, new float3(0,0,1));
                 var angleLimitFromTo = FromToRotationFromNormalizedVectors(angleLimitParentAimPose, angleLimitParentAim);
@@ -531,7 +535,7 @@ public struct JiggleJobSimulate : IJobFor {
                     math.normalizesafe(angleLimitDesiredPosition - parent->workingPosition, new float3(0f, 0f, 1f))
                 );
                 
-                var A = parent->angleLimit * math.PI * 0.5f;
+                var A = parent->parameters.angleLimit * math.PI * 0.5f;
 
                 if (currentAngleError > A) {
                     var C = float3Angle(
@@ -552,7 +556,7 @@ public struct JiggleJobSimulate : IJobFor {
 
                     var angleCorrectionDistance = math.max(0f, correctionDistance - a);
                     var angleCorrection =
-                        (correctionDir * angleCorrectionDistance) * (1f - parent->angleLimitSoften * 0.5f);
+                        (correctionDir * angleCorrectionDistance) * (1f - parent->parameters.angleLimitSoften * 0.5f);
                     point->workingPosition += angleCorrection;
                 }
                 
@@ -575,7 +579,7 @@ public struct JiggleJobSimulate : IJobFor {
         var rootPoint = tree.points[1];
         var rootSimulationPosition = rootPoint.position;
         var rootPose = rootPoint.pose;
-        var rootParameterElasticity = 1f-(1f-rootPoint.rootElasticity) * rootPoint.airDrag;
+        var rootParameterElasticity = 1f-(1f-rootPoint.parameters.rootElasticity) * rootPoint.parameters.airDrag;
         
         for (int i = 0; i < tree.pointCount; i++) {
             var point = tree.points+i;
@@ -621,7 +625,7 @@ public struct JiggleJobSimulate : IJobFor {
                 isVirtual = !point->hasTransform,
                 position = point->workingPosition,
                 rotation = math.mul(FromToRotationFromNormalizedVectors(cachedAnimatedVector, simulatedVector), inputPose.rotation),
-                blend = point->blend,
+                blend = point->parameters.blend,
             };
             tree.WriteOutputPose(outputPoses, i, transform, rootSimulationPosition - rootPose, rootSimulationPosition, rootParameterElasticity);
         }

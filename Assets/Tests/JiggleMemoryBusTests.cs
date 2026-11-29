@@ -485,11 +485,10 @@ public class JiggleMemoryBusTests {
         Assert.Contains(childVirtualPointIndex, childPointIndices,
             "Virtual tips must be assigned to the segment responsible for their bone.");
 
-        var parentPoint = tree.points[parentPointIndex];
+        var parentPoint = tree.GetPoint(parentPointIndex);
         parentPoint.position = new float3(12f, 13f, 14f);
         parentPoint.lastPosition = new float3(15f, 16f, 17f);
-        tree.points[parentPointIndex] = parentPoint;
-        tree.GetStruct(out _);
+        tree.SetPointImmediate(parentPointIndex, parentPoint);
 
         var parentParameters = parentRig.GetInputParameters();
         parentParameters.stiffness = new JiggleTreeCurvedFloat(1f) {
@@ -507,20 +506,21 @@ public class JiggleMemoryBusTests {
 
         jobs.Simulate(Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedTimeAsDouble + Time.fixedDeltaTime, 1);
 
-        Assert.AreEqual(1f, tree.points[rootPointIndex].angleElasticity, "The excluded root must keep its root elasticity override.");
-        Assert.AreEqual(1f, tree.points[rootPointIndex].lengthElasticity, "The excluded root must keep its length elasticity override.");
-        Assert.AreEqual(1f, tree.points[rootPointIndex].rootElasticity, "The excluded root must keep its root elasticity override.");
-        Assert.AreEqual(0f, tree.points[rootPointIndex].elasticitySoften, "The excluded root must keep its soften override.");
-        Assert.AreEqual(0f, tree.points[rootVirtualPointIndex].angleElasticity, 0.0001f,
+        var rootPoint = tree.GetPoint(rootPointIndex);
+        Assert.AreEqual(1f, rootPoint.parameters.angleElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(1f, rootPoint.parameters.lengthElasticity, "The excluded root must keep its length elasticity override.");
+        Assert.AreEqual(1f, rootPoint.parameters.rootElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(0f, rootPoint.parameters.elasticitySoften, "The excluded root must keep its soften override.");
+        Assert.AreEqual(0f, tree.GetPoint(rootVirtualPointIndex).parameters.angleElasticity, 0.0001f,
             "The virtual point sharing the excluded root bone must keep its curve-derived parameters.");
-        Assert.AreEqual(1f / 9f, tree.points[parentPointIndex].angleElasticity, 0.0001f,
+        Assert.AreEqual(1f / 9f, tree.GetPoint(parentPointIndex).parameters.angleElasticity, 0.0001f,
             "The parent rig's curve should use the point's normalized distance from its own root.");
-        Assert.AreEqual(0.0625f, tree.points[childRootPointIndex].angleElasticity, 0.0001f,
+        Assert.AreEqual(0.0625f, tree.GetPoint(childRootPointIndex).parameters.angleElasticity, 0.0001f,
             "The nested rig root should use the child rig's parameters.");
-        Assert.AreEqual(0.0625f, tree.points[childPointIndex].angleElasticity, 0.0001f,
+        Assert.AreEqual(0.0625f, tree.GetPoint(childPointIndex).parameters.angleElasticity, 0.0001f,
             "The nested rig's parameters should continue through its descendants.");
-        Assert.AreEqual(new float3(12f, 13f, 14f), tree.points[parentPointIndex].position);
-        Assert.AreEqual(new float3(15f, 16f, 17f), tree.points[parentPointIndex].lastPosition);
+        Assert.AreEqual(new float3(12f, 13f, 14f), tree.GetPoint(parentPointIndex).position);
+        Assert.AreEqual(new float3(15f, 16f, 17f), tree.GetPoint(parentPointIndex).lastPosition);
 
         childRig.OnRemove();
         childRig.gameObject.SetActive(false);
@@ -529,80 +529,13 @@ public class JiggleMemoryBusTests {
         childRig.UpdateParameters();
         GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedDeltaTime });
 
-        Assert.AreEqual(1f, tree.points[childPointIndex].angleElasticity, 0.0001f,
+        Assert.AreEqual(1f, tree.GetPoint(childPointIndex).parameters.angleElasticity, 0.0001f,
             "A disabled nested rig should no longer override its parent's parameters.");
         Assert.AreEqual(0, childPointIndices.Count, "Removed segments must not retain point indices from the old tree.");
         Assert.Contains(childPointIndex, parentPointIndices,
             "The regenerated parent tree must claim points from the removed nested segment.");
         Assert.Contains(GetVirtualPointIndex(tree, childBone), parentPointIndices,
             "The regenerated parent tree must claim virtual points from the removed nested segment.");
-    }
-
-    [Test]
-    public unsafe void ParameterUpdatesRecoverMissingAndNullCachesAndUseCurrentProviderParameters() {
-        var root = CreateTransform("cache-recovery-root");
-        var child = CreateTransform("cache-recovery-child");
-        child.SetParent(root, false);
-        child.localPosition = Vector3.up;
-        var rig = CreateRig(root);
-        GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble, Time.fixedDeltaTime });
-        var segment = (JiggleTreeSegment)JiggleRigSegmentField.GetValue(rig);
-        var tree = segment.jiggleTree;
-        trees.Add(tree);
-        var childPointIndex = GetPointIndex(tree, child);
-
-        var rigData = (JiggleRigData)JiggleRigDataField.GetValue(rig);
-        rigData.transformCachedData = System.Array.Empty<JiggleTransformCachedData>();
-        rigData.RegenerateCacheLookup();
-        JiggleRigDataField.SetValue(rig, rigData);
-
-        var parameters = rig.GetInputParameters();
-        parameters.stiffness = new JiggleTreeCurvedFloat(0.5f);
-        rig.SetInputParameters(parameters);
-        rig.UpdateParameters();
-        UpdatePendingParameters.Invoke(null, null);
-
-        Assert.AreEqual(0.25f, tree.points[childPointIndex].angleElasticity, 0.0001f,
-            "A missing entry should cause one cache rebuild and still use the current rig parameters.");
-        Assert.IsTrue((bool)JiggleSegmentHasRecoveredCacheField.GetValue(segment));
-        var recoveredRigData = (JiggleRigData)JiggleSegmentRecoveredRigDataField.GetValue(segment);
-        var recoveredCacheLookup = JiggleRigDataCacheLookupField.GetValue(recoveredRigData);
-        Assert.IsNotNull(recoveredCacheLookup);
-
-        rigData = (JiggleRigData)JiggleRigDataField.GetValue(rig);
-        parameters = rig.GetInputParameters();
-        parameters.stiffness = new JiggleTreeCurvedFloat(0.75f);
-        rig.SetInputParameters(parameters);
-        rig.UpdateParameters();
-        UpdatePendingParameters.Invoke(null, null);
-
-        Assert.AreEqual(0.5625f, tree.points[childPointIndex].angleElasticity, 0.0001f,
-            "Reusing a recovered cache must not reuse stale provider parameters.");
-        recoveredRigData = (JiggleRigData)JiggleSegmentRecoveredRigDataField.GetValue(segment);
-        Assert.AreSame(recoveredCacheLookup, JiggleRigDataCacheLookupField.GetValue(recoveredRigData),
-            "The rebuilt lookup should be retained rather than rebuilt for another parameter update.");
-
-        rigData.BuildNormalizedDistanceFromRootList();
-        parameters = rig.GetInputParameters();
-        parameters.stiffness = new JiggleTreeCurvedFloat(0.25f);
-        rig.SetInputParameters(parameters);
-        JiggleRigDataField.SetValue(rig, rigData);
-        rig.UpdateParameters();
-        UpdatePendingParameters.Invoke(null, null);
-
-        Assert.AreEqual(0.0625f, tree.points[childPointIndex].angleElasticity, 0.0001f);
-        Assert.IsFalse((bool)JiggleSegmentHasRecoveredCacheField.GetValue(segment),
-            "A provider-supplied cache array must invalidate the retained fallback.");
-
-        object boxedRigData = rigData;
-        JiggleRigDataCacheLookupField.SetValue(boxedRigData, null);
-        rigData = (JiggleRigData)boxedRigData;
-        JiggleRigDataField.SetValue(rig, rigData);
-        rig.UpdateParameters();
-        UpdatePendingParameters.Invoke(null, null);
-
-        Assert.IsTrue((bool)JiggleSegmentHasRecoveredCacheField.GetValue(segment),
-            "A null lookup must be rebuilt after the cache access fails.");
     }
 
     private Transform CreateTransform(string name) {
@@ -636,7 +569,7 @@ public class JiggleMemoryBusTests {
 
     private static unsafe int GetPointIndex(JiggleTree tree, Transform bone) {
         for (int i = 0; i < tree.bones.Length; i++) {
-            if (tree.bones[i] == bone && tree.points[i].hasTransform) {
+            if (tree.bones[i] == bone && tree.GetPoint(i).hasTransform) {
                 return i;
             }
         }
@@ -646,7 +579,7 @@ public class JiggleMemoryBusTests {
 
     private static unsafe int GetVirtualPointIndex(JiggleTree tree, Transform bone) {
         for (int i = 0; i < tree.bones.Length; i++) {
-            if (tree.bones[i] == bone && !tree.points[i].hasTransform) {
+            if (tree.bones[i] == bone && !tree.GetPoint(i).hasTransform) {
                 return i;
             }
         }

@@ -240,8 +240,8 @@ public struct JiggleRigData {
         transformToCachedDataMap = source.transformToCachedDataMap;
     }
     
-    public void GetJiggleBoneParameter(ref JiggleSimulatedPoint point, float normalizedDistanceFromRoot) {
-        jiggleTreeInputParameters.ToJigglePointParameters(ref point, normalizedDistanceFromRoot);
+    public void GetJiggleBoneParameter(ref JiggleSimulationParameters parameters, float normalizedDistanceFromRoot) {
+        jiggleTreeInputParameters.ToJigglePointParameters(ref parameters, normalizedDistanceFromRoot);
     }
     
     public Transform[] GetJiggleBoneTransforms() {
@@ -275,14 +275,14 @@ public struct JiggleRigData {
             Gizmos.color = new Color(0.9607844f, 0.9607844f, 0.9607844f, 1f);
             JiggleTree jiggleTree = null;
             JigglePhysics.CreateJiggleTree(this, ref jiggleTree);
-            var points = jiggleTree.points;
             var pointCount = jiggleTree.pointCount;
             var cam = Camera.current;
             for (var index = 0; index < pointCount; index++) {
-                var simulatedPoint = points[index];
+                var simulatedPoint = jiggleTree.GetPoint(index);
                 if (simulatedPoint.parentIndex == -1) continue;
-                if (!points[simulatedPoint.parentIndex].hasTransform) continue;
-                DrawBone(points[simulatedPoint.parentIndex].position, simulatedPoint.position, jiggleTree.bones[index].lossyScale, jiggleTree.points[simulatedPoint.parentIndex].collisionRadius, jiggleTree.points[simulatedPoint.parentIndex].angleLimit, cam);
+                var parentPoint = jiggleTree.GetPoint(simulatedPoint.parentIndex);
+                if (!parentPoint.hasTransform) continue;
+                DrawBone(parentPoint.position, simulatedPoint.position, jiggleTree.bones[index].lossyScale, parentPoint.parameters.collisionRadius, parentPoint.parameters.angleLimit, cam);
             }
         }
     }

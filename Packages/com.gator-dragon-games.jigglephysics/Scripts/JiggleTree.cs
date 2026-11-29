@@ -7,14 +7,49 @@ namespace GatorDragonGames.JigglePhysics {
 
 public class JiggleTree : INativeDisposable {
     public Transform[] bones;
-    public unsafe JiggleSimulatedPoint* points => jiggleTreeJobData.points;
+    private unsafe JiggleSimulatedPoint* points => jiggleTreeJobData.points;
     public int pointCount => (int)jiggleTreeJobData.pointCount;
 
     public Transform[] personalColliderTransforms;
     public JiggleCollider[] personalColliders;
 
     public event System.Action<JiggleTree> dirtied;
+    private List<PointSetCommand> pointSetCommands = new List<PointSetCommand>();
+
+    private struct PointSetCommand {
+        public int index;
+        public JiggleSimulatedPoint point;
+    }
     
+    public JiggleSimulatedPoint GetPoint(int index) {
+        unsafe {
+            return points[index];
+        }
+    }
+
+    public void SetPointSafe(int index, JiggleSimulatedPoint point) {
+        pointSetCommands.Add(new PointSetCommand {
+            index = index,
+            point = point
+        });
+    }
+    
+    public void SetPointImmediate(int index, JiggleSimulatedPoint point) {
+        unsafe {
+            CopySimulation(ref points[index], point);
+            CopyParameters(ref points[index], point.parameters);
+        }
+    }
+
+    private void OnJigglePoseCompleted() {
+        foreach(var pointSetCommand in pointSetCommands) {
+            unsafe {
+                CopySimulation(ref points[pointSetCommand.index], pointSetCommand.point);
+                CopyParameters(ref points[pointSetCommand.index], pointSetCommand.point.parameters);
+            }
+        }
+    }
+
     public bool dirty { get; private set; }
     public EntityId rootID { get; private set; }
 
@@ -67,26 +102,19 @@ public class JiggleTree : INativeDisposable {
         }
     }
 
-    internal void UpdatePointParameters(int index, JiggleSimulatedPoint parameters) {
+    internal void UpdatePointParameters(int index, JiggleSimulationParameters parameters) {
         unsafe {
             CopyParameters(ref jiggleTreeJobData.points[index], parameters);
         }
     }
 
-    private static void CopyParameters(ref JiggleSimulatedPoint destination, JiggleSimulatedPoint source) {
-        destination.rootElasticity = source.rootElasticity;
-        destination.angleElasticity = source.angleElasticity;
-        destination.angleLimited = source.angleLimited;
-        destination.angleLimit = source.angleLimit;
-        destination.angleLimitSoften = source.angleLimitSoften;
-        destination.lengthElasticity = source.lengthElasticity;
-        destination.elasticitySoften = source.elasticitySoften;
-        destination.gravityMultiplier = source.gravityMultiplier;
-        destination.blend = source.blend;
-        destination.airDrag = source.airDrag;
-        destination.drag = source.drag;
-        destination.ignoreRootMotion = source.ignoreRootMotion;
-        destination.collisionRadius = source.collisionRadius;
+    private static void CopySimulation(ref JiggleSimulatedPoint destination, JiggleSimulatedPoint source) {
+        destination.position = source.position;
+        destination.lastPosition = source.lastPosition;
+    }
+
+    private static void CopyParameters(ref JiggleSimulatedPoint destination, JiggleSimulationParameters source) {
+        destination.parameters = source;
     }
 
     public void SetColliderIndexOffset(int offset) {
@@ -138,6 +166,7 @@ public class JiggleTree : INativeDisposable {
 #endif
         jiggleTreeJobData.Set(rootID, points.ToArray(), pointCount, personalCollidersCount);
 
+        JigglePhysics.JigglePoseCompleted += OnJigglePoseCompleted;
         dirty = false;
     }
 
