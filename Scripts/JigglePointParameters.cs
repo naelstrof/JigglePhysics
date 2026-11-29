@@ -59,7 +59,7 @@ public struct JiggleTreeInputParameters {
     public bool useBlend;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void ToJigglePointParameters(ref JiggleSimulatedPoint point, float normalizedDistanceFromRoot) {
+    public void ToJigglePointParameters(ref JiggleSimulationParameters parameters, float normalizedDistanceFromRoot) {
         // Clamp once up front to keep curves happy and avoid repeated clamps.
         float t = Mathf.Clamp01(normalizedDistanceFromRoot);
 
@@ -79,19 +79,19 @@ public struct JiggleTreeInputParameters {
         float lengthElast = adv ? (oneMinusStr * oneMinusStr) : 1f;
         float softenSq = adv ? (soften * soften) : 0f;
 
-        point.rootElasticity = adv ? (1f - rootStretch) : 1f;
-        point.angleElasticity = stiffSq;
-        point.lengthElasticity = lengthElast;
-        point.elasticitySoften = softenSq;
-        point.ignoreRootMotion = adv ? ignoreRootMotion : 0f;
-        point.gravityMultiplier = gravVal;
-        point.angleLimited = angleLimitToggle;
-        point.angleLimit = angleLimitVal;
-        point.angleLimitSoften = angleLimitSoften;
-        point.blend = useBlend ? blend : 1f;
-        point.drag = dragVal;
-        point.airDrag = airVal;
-        point.collisionRadius = collisionVal;
+        parameters.rootElasticity = adv ? (1f - rootStretch) : 1f;
+        parameters.angleElasticity = stiffSq;
+        parameters.lengthElasticity = lengthElast;
+        parameters.elasticitySoften = softenSq;
+        parameters.ignoreRootMotion = adv ? ignoreRootMotion : 0f;
+        parameters.gravityMultiplier = gravVal;
+        parameters.angleLimited = angleLimitToggle;
+        parameters.angleLimit = angleLimitVal;
+        parameters.angleLimitSoften = angleLimitSoften;
+        parameters.blend = useBlend ? blend : 1f;
+        parameters.drag = dragVal;
+        parameters.airDrag = airVal;
+        parameters.collisionRadius = collisionVal;
     }
 
     public static JiggleTreeInputParameters Default() {

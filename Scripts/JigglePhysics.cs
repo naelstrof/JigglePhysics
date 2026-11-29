@@ -220,7 +220,7 @@ public static class JigglePhysics {
                 for (int i = 0; i < pointIndices.Count; i++) {
                     unsafe {
                         var pointIndex = pointIndices[i];
-                        if (pointIndex < 0 || pointIndex >= tree.pointCount || pointIndex >= tree.bones.Length) {
+                        if (pointIndex < 0 || pointIndex >= tree.pointCount) {
                             continue;
                         }
                         var bone = tree.bones[pointIndex];
@@ -229,15 +229,15 @@ public static class JigglePhysics {
                         }
 
                         var cache = segment.GetCacheOrRebuild(ref rigData, providerCache, bone);
-                        var point = tree.points[pointIndex];
-                        rigData.GetJiggleBoneParameter(ref point, cache.normalizedDistanceFromRoot);
+                        var point = tree.GetPoint(pointIndex);
+                        rigData.GetJiggleBoneParameter(ref point.parameters, cache.normalizedDistanceFromRoot);
                         if (point.hasTransform && ((rigData.excludeRoot && bone == rigData.rootBone) || rigData.GetIsExcluded(bone))) {
-                            point.angleElasticity = 1f;
-                            point.lengthElasticity = 1f;
-                            point.rootElasticity = 1f;
-                            point.elasticitySoften = 0f;
+                            point.parameters.angleElasticity = 1f;
+                            point.parameters.lengthElasticity = 1f;
+                            point.parameters.rootElasticity = 1f;
+                            point.parameters.elasticitySoften = 0f;
                         } 
-                        tree.UpdatePointParameters(pointIndex, point);
+                        tree.UpdatePointParameters(pointIndex, point.parameters);
                     }
                 }
             }
@@ -301,7 +301,7 @@ public static class JigglePhysics {
             restPosition = localPosition,
             restRotation = localRotation
         };
-        jiggleRig.GetJiggleBoneParameter(ref point, 0f);
+        jiggleRig.GetJiggleBoneParameter(ref point.parameters, 0f);
         tempPoints.Add(point);
         tempPointOwners.Add(rootSegment);
         tempTransforms.Add(jiggleRig.rootBone);
@@ -387,7 +387,7 @@ public static class JigglePhysics {
                         restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y,
                             cache.restLocalRotation.z, cache.restLocalRotation.w)
                     };
-                    lastJiggleRig.GetJiggleBoneParameter(ref point, cache.normalizedDistanceFromRoot);
+                    lastJiggleRig.GetJiggleBoneParameter(ref point.parameters, cache.normalizedDistanceFromRoot);
                     points.Add(point);
                     tempPointOwners.Add(lastJiggleTreeSegment);
                     var record = points[parentIndex];
@@ -412,12 +412,12 @@ public static class JigglePhysics {
                 restPosition = cache.restLocalPosition,
                 restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y, cache.restLocalRotation.z, cache.restLocalRotation.w)
             };
-            lastJiggleRig.GetJiggleBoneParameter(ref otherPoint, cache.normalizedDistanceFromRoot);
+            lastJiggleRig.GetJiggleBoneParameter(ref otherPoint.parameters, cache.normalizedDistanceFromRoot);
             if ((lastJiggleRig.excludeRoot && t == lastJiggleRig.rootBone) || lastJiggleRig.GetIsExcluded(t)) {
-                otherPoint.angleElasticity = 1f;
-                otherPoint.lengthElasticity = 1f;
-                otherPoint.rootElasticity = 1f;
-                otherPoint.elasticitySoften = 0f;
+                otherPoint.parameters.angleElasticity = 1f;
+                otherPoint.parameters.lengthElasticity = 1f;
+                otherPoint.parameters.rootElasticity = 1f;
+                otherPoint.parameters.elasticitySoften = 0f;
             }
             points.Add(otherPoint);
             tempPointOwners.Add(lastJiggleTreeSegment);
@@ -436,7 +436,7 @@ public static class JigglePhysics {
                     restRotation = new Quaternion(cache.restLocalRotation.x, cache.restLocalRotation.y,
                         cache.restLocalRotation.z, cache.restLocalRotation.w)
                 };
-                lastJiggleRig.GetJiggleBoneParameter(ref point, cache.normalizedDistanceFromRoot);
+                lastJiggleRig.GetJiggleBoneParameter(ref point.parameters, cache.normalizedDistanceFromRoot);
                 points.Add(point);
                 tempPointOwners.Add(lastJiggleTreeSegment);
                 var record = points[newIndex];
