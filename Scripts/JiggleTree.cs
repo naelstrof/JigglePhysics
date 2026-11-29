@@ -7,14 +7,16 @@ namespace GatorDragonGames.JigglePhysics {
 
 public class JiggleTree : INativeDisposable {
     public Transform[] bones;
-    public JiggleSimulatedPoint[] points;
+    public unsafe JiggleSimulatedPoint* points => jiggleTreeJobData.points;
+    public int pointCount => (int)jiggleTreeJobData.pointCount;
+
     public Transform[] personalColliderTransforms;
     public JiggleCollider[] personalColliders;
 
     public event System.Action<JiggleTree> dirtied;
     
     public bool dirty { get; private set; }
-    public int rootID { get; private set; }
+    public EntityId rootID { get; private set; }
 
     public void SetDirty() {
         if (dirty) {
@@ -24,34 +26,25 @@ public class JiggleTree : INativeDisposable {
         dirtied?.Invoke(this);
     }
 
-    private bool hasJiggleTreeStruct = false;
     private JiggleTreeJobData jiggleTreeJobData;
 
     public void GetStruct(out JiggleTreeJobData structOut) {
-        if (hasJiggleTreeStruct) {
-            structOut = jiggleTreeJobData;
-            return;
-        }
-
-        jiggleTreeJobData = new JiggleTreeJobData(rootID, -1, 0, personalColliders.Length, points);
         structOut = jiggleTreeJobData;
-        hasJiggleTreeStruct = true;
     }
 
     public void ResetTransformsToRest() {
-        for(var i=0;i<points.Length;i++) {
-            var bone = bones[i];
-            if (!bone) continue;
-            bone.localPosition = points[i].restPosition;
-            bone.localRotation = points[i].restRotation;
+        unsafe {
+            for (var i = 0; i < jiggleTreeJobData.pointCount; i++) {
+                var bone = bones[i];
+                if (!bone) continue;
+                bone.localPosition = jiggleTreeJobData.points[i].restPosition;
+                bone.localRotation = jiggleTreeJobData.points[i].restRotation;
+            }
         }
     }
 
     public void Dispose() {
-        ResetTransformsToRest();
-        if (!hasJiggleTreeStruct) return;
         jiggleTreeJobData.Dispose();
-        hasJiggleTreeStruct = false;
     }
 
     public JobHandle Dispose(JobHandle inputDeps) {
@@ -65,20 +58,18 @@ public class JiggleTree : INativeDisposable {
     /// </summary>
     public void ResampleRestPose() {
         var bonesLength = bones.Length;
-        for(int i=0;i<bonesLength;i++) {
-            bones[i].GetLocalPositionAndRotation(out var pos, out var rot);
-            points[i].restPosition = pos;
-            points[i].restRotation = rot;
+        unsafe {
+            for(int i=0;i<bonesLength;i++) {
+                bones[i].GetLocalPositionAndRotation(out var pos, out var rot);
+                jiggleTreeJobData.points[i].restPosition = pos;
+                jiggleTreeJobData.points[i].restRotation = rot;
+            }
         }
     }
 
     internal void UpdatePointParameters(int index, JiggleSimulatedPoint parameters) {
-        CopyParameters(ref points[index], parameters);
-
-        if (hasJiggleTreeStruct) {
-            unsafe {
-                CopyParameters(ref jiggleTreeJobData.points[index], parameters);
-            }
+        unsafe {
+            CopyParameters(ref jiggleTreeJobData.points[index], parameters);
         }
     }
 
@@ -99,9 +90,6 @@ public class JiggleTree : INativeDisposable {
     }
 
     public void SetColliderIndexOffset(int offset) {
-        if (!hasJiggleTreeStruct) {
-            GetStruct(out _);
-        }
         jiggleTreeJobData.colliderIndexOffset = (uint)offset;
     }
     
@@ -109,16 +97,12 @@ public class JiggleTree : INativeDisposable {
         if (offset < 0) {
             throw new UnityException("JiggleTree.SetTransformIndexOffset: offset must be non-negative");
         }
-        if (!hasJiggleTreeStruct) {
-            GetStruct(out _);
-        }
         jiggleTreeJobData.transformIndexOffset = (uint)offset;
     }
 
     public JiggleTree(List<Transform> bones, List<JiggleSimulatedPoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         dirty = false;
         this.bones = bones.ToArray();
-        this.points = points.ToArray();
         this.personalColliders = personalColliders.ToArray();
         this.personalColliderTransforms = personalColliderTransforms.ToArray();
 #if UNITY_6000_4_OR_NEWER
@@ -126,17 +110,15 @@ public class JiggleTree : INativeDisposable {
 #else
         rootID = bones[0].GetInstanceID();
 #endif
+        jiggleTreeJobData = new JiggleTreeJobData(rootID, -1, 0, personalColliders.Count, points.ToArray());
     }
 
     public void Set(List<Transform> bones, List<JiggleSimulatedPoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         var bonesCount = bones.Count;
-        var pointsCount = points.Count;
-        if (bonesCount == this.bones.Length && pointsCount == this.points.Length) {
+        if (bonesCount == this.bones.Length) {
             bones.CopyTo(this.bones);
-            points.CopyTo(this.points);
         } else {
             this.bones = bones.ToArray();
-            this.points = points.ToArray();
         }
 
         var personalColliderTransformsCount = personalColliderTransforms.Count;
@@ -154,10 +136,7 @@ public class JiggleTree : INativeDisposable {
 #else
         rootID = bones[0].GetInstanceID();
 #endif
-        
-        if (hasJiggleTreeStruct) {
-            jiggleTreeJobData.Set(rootID, this.points, personalCollidersCount);
-        }
+        jiggleTreeJobData.Set(rootID, points.ToArray(), pointCount, personalCollidersCount);
 
         dirty = false;
     }

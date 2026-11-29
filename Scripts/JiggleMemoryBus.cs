@@ -703,7 +703,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
             int newPersonalColliders = 0;
             for (int i = 0; i < commandCount; i++) {
                 var command = pendingCommands[i];
-                newTransforms += command.tree.points.Length;
+                newTransforms += command.tree.pointCount;
                 newTrees++;
                 newPersonalColliders += command.tree.personalColliders.Length;
             }
