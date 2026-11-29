@@ -7,7 +7,7 @@ namespace GatorDragonGames.JigglePhysics {
 public class JiggleTreeSegment {
 
     public Transform transform { get; private set; }
-    public JiggleTree jiggleTree { get; private set; }
+    public JiggleTree jiggleTree;
     public JiggleTreeSegment parent { get; private set; }
     private IJiggleParameterProvider jiggleProvider;
     private readonly List<int> pointIndices = new();
@@ -86,13 +86,13 @@ public class JiggleTreeSegment {
 
     public void RegenerateJiggleTreeIfNeeded() {
         if (jiggleTree == null) {
-            jiggleTree = JigglePhysics.CreateJiggleTree(jiggleRigData, jiggleTree, true);
+            JigglePhysics.CreateJiggleTree(jiggleRigData, ref jiggleTree);
             jiggleTree.dirtied += OnDirty;
             return;
         }
         if (jiggleTree.dirty) {
             jiggleTree.dirtied -= OnDirty;
-            jiggleTree = JigglePhysics.CreateJiggleTree(jiggleRigData, jiggleTree, true);
+            JigglePhysics.CreateJiggleTree(jiggleRigData, ref jiggleTree);
             jiggleTree.dirtied += OnDirty;
         }
     }

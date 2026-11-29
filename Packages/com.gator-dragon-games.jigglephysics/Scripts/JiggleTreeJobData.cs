@@ -11,7 +11,7 @@ namespace GatorDragonGames.JigglePhysics {
 
 [StructLayout(LayoutKind.Sequential)]
 public unsafe struct JiggleTreeJobData : INativeDisposable {
-    public int rootID;
+    public EntityId rootID;
     public uint pointCount;
     public uint transformIndexOffset;
     public uint colliderIndexOffset;
@@ -23,7 +23,7 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
     public JiggleSimulatedPoint* points;
     public const int MAX_POINTS = 2048;
 
-    public JiggleTreeJobData(int rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JiggleSimulatedPoint[] inputPoints) {
+    public JiggleTreeJobData(EntityId rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JiggleSimulatedPoint[] inputPoints) {
         this.rootID = rootID;
         pointCount = (uint)inputPoints.Length;
         this.colliderIndexOffset = (uint)colliderIndexOffset;
@@ -42,8 +42,9 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
         maxExtentPosition = new int2(0);
     }
 
-    public void Set(int newRootID, JiggleSimulatedPoint[] inputPoints, int colliderCount) {
+    public void Set(EntityId newRootID, JiggleSimulatedPoint[] inputPoints, int pointCount, int colliderCount) {
         this.colliderCount = (uint)colliderCount;
+        this.pointCount = (uint)pointCount;
         rootID = newRootID;
         fixed (JiggleSimulatedPoint* src = inputPoints) {
             UnsafeUtility.MemCpy(points, src, sizeof(JiggleSimulatedPoint) * pointCount);
@@ -55,6 +56,7 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
             JigglePhysics.FreeOnComplete((IntPtr)points);
             points = null;
         }
+        pointCount = 0;
     }
 
     public JobHandle Dispose(JobHandle inputDeps) {

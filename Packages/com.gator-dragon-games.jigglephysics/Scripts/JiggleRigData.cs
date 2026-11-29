@@ -263,24 +263,27 @@ public struct JiggleRigData {
     }
 
     public void OnDrawGizmosSelected() {
-        if (jiggleColliders != null) {
-            var count = jiggleColliders.Length;
-            for(int i=0;i<count;i++) {
-                jiggleColliders[i].OnDrawGizmosSelected();
+        unsafe {
+            if (jiggleColliders != null) {
+                var count = jiggleColliders.Length;
+                for(int i=0;i<count;i++) {
+                    jiggleColliders[i].OnDrawGizmosSelected();
+                }
             }
-        }
         
-        if (!rootBone) return;
-        Gizmos.color = new Color(0.9607844f, 0.9607844f, 0.9607844f, 1f);
-        var jiggleTree = JigglePhysics.CreateJiggleTree(this, null);
-        var points = jiggleTree.points;
-        var pointCount = points.Length;
-        var cam = Camera.current;
-        for (var index = 0; index < pointCount; index++) {
-            var simulatedPoint = points[index];
-            if (simulatedPoint.parentIndex == -1) continue;
-            if (!points[simulatedPoint.parentIndex].hasTransform) continue;
-            DrawBone(points[simulatedPoint.parentIndex].position, simulatedPoint.position, jiggleTree.bones[index].lossyScale, jiggleTree.points[simulatedPoint.parentIndex].collisionRadius, jiggleTree.points[simulatedPoint.parentIndex].angleLimit, cam);
+            if (!rootBone) return;
+            Gizmos.color = new Color(0.9607844f, 0.9607844f, 0.9607844f, 1f);
+            JiggleTree jiggleTree = null;
+            JigglePhysics.CreateJiggleTree(this, ref jiggleTree);
+            var points = jiggleTree.points;
+            var pointCount = jiggleTree.pointCount;
+            var cam = Camera.current;
+            for (var index = 0; index < pointCount; index++) {
+                var simulatedPoint = points[index];
+                if (simulatedPoint.parentIndex == -1) continue;
+                if (!points[simulatedPoint.parentIndex].hasTransform) continue;
+                DrawBone(points[simulatedPoint.parentIndex].position, simulatedPoint.position, jiggleTree.bones[index].lossyScale, jiggleTree.points[simulatedPoint.parentIndex].collisionRadius, jiggleTree.points[simulatedPoint.parentIndex].angleLimit, cam);
+            }
         }
     }
     

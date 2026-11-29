@@ -1,11 +1,5 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Serialization;
-
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
 
 namespace GatorDragonGames.JigglePhysics {
 
@@ -80,6 +74,7 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
 
     public void OnRemove() {
         if (segment != null && addedToJiggleTreeSegments) {
+            segment.jiggleTree?.ResetTransformsToRest();
             JigglePhysics.RemoveJiggleTreeSegment(segment);
             addedToJiggleTreeSegments = false;
         }

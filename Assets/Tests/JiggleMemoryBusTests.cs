@@ -452,7 +452,7 @@ public class JiggleMemoryBusTests {
     }
 
     [Test]
-    public void ManualAndAnimatedParameterUpdatesReachMergedTreeWithoutResettingMotion() {
+    public unsafe void ManualAndAnimatedParameterUpdatesReachMergedTreeWithoutResettingMotion() {
         var root = CreateTransform("parameter-root");
         var parentBone = CreateTransform("parameter-parent-bone");
         parentBone.SetParent(root, false);
@@ -472,6 +472,7 @@ public class JiggleMemoryBusTests {
         trees.Add(tree);
 
         var rootPointIndex = GetPointIndex(tree, root);
+        var rootVirtualPointIndex = GetVirtualPointIndex(tree, root);
         var parentPointIndex = GetPointIndex(tree, parentBone);
         var childRootPointIndex = GetPointIndex(tree, childRoot);
         var childPointIndex = GetPointIndex(tree, childBone);
@@ -510,6 +511,8 @@ public class JiggleMemoryBusTests {
         Assert.AreEqual(1f, tree.points[rootPointIndex].lengthElasticity, "The excluded root must keep its length elasticity override.");
         Assert.AreEqual(1f, tree.points[rootPointIndex].rootElasticity, "The excluded root must keep its root elasticity override.");
         Assert.AreEqual(0f, tree.points[rootPointIndex].elasticitySoften, "The excluded root must keep its soften override.");
+        Assert.AreEqual(0f, tree.points[rootVirtualPointIndex].angleElasticity, 0.0001f,
+            "The virtual point sharing the excluded root bone must keep its curve-derived parameters.");
         Assert.AreEqual(1f / 9f, tree.points[parentPointIndex].angleElasticity, 0.0001f,
             "The parent rig's curve should use the point's normalized distance from its own root.");
         Assert.AreEqual(0.0625f, tree.points[childRootPointIndex].angleElasticity, 0.0001f,
@@ -536,7 +539,7 @@ public class JiggleMemoryBusTests {
     }
 
     [Test]
-    public void ParameterUpdatesRecoverMissingAndNullCachesAndUseCurrentProviderParameters() {
+    public unsafe void ParameterUpdatesRecoverMissingAndNullCachesAndUseCurrentProviderParameters() {
         var root = CreateTransform("cache-recovery-root");
         var child = CreateTransform("cache-recovery-child");
         child.SetParent(root, false);
@@ -631,7 +634,7 @@ public class JiggleMemoryBusTests {
         return rig;
     }
 
-    private static int GetPointIndex(JiggleTree tree, Transform bone) {
+    private static unsafe int GetPointIndex(JiggleTree tree, Transform bone) {
         for (int i = 0; i < tree.bones.Length; i++) {
             if (tree.bones[i] == bone && tree.points[i].hasTransform) {
                 return i;
@@ -641,7 +644,7 @@ public class JiggleMemoryBusTests {
         return -1;
     }
 
-    private static int GetVirtualPointIndex(JiggleTree tree, Transform bone) {
+    private static unsafe int GetVirtualPointIndex(JiggleTree tree, Transform bone) {
         for (int i = 0; i < tree.bones.Length; i++) {
             if (tree.bones[i] == bone && !tree.points[i].hasTransform) {
                 return i;
