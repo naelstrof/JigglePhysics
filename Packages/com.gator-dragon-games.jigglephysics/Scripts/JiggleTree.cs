@@ -27,14 +27,15 @@ public class JiggleTree : INativeDisposable {
     private bool hasJiggleTreeStruct = false;
     private JiggleTreeJobData jiggleTreeJobData;
 
-    public JiggleTreeJobData GetStruct() {
+    public void GetStruct(out JiggleTreeJobData structOut) {
         if (hasJiggleTreeStruct) {
-            return jiggleTreeJobData;
+            structOut = jiggleTreeJobData;
+            return;
         }
 
         jiggleTreeJobData = new JiggleTreeJobData(rootID, -1, 0, personalColliders.Length, points);
+        structOut = jiggleTreeJobData;
         hasJiggleTreeStruct = true;
-        return jiggleTreeJobData;
     }
 
     public void ResetTransformsToRest() {
@@ -72,15 +73,11 @@ public class JiggleTree : INativeDisposable {
     }
 
     internal void UpdatePointParameters(int index, JiggleSimulatedPoint parameters) {
-        var point = points[index];
-        CopyParameters(ref point, parameters);
-        points[index] = point;
+        CopyParameters(ref points[index], parameters);
 
         if (hasJiggleTreeStruct) {
             unsafe {
-                var nativePoint = jiggleTreeJobData.points[index];
-                CopyParameters(ref nativePoint, parameters);
-                jiggleTreeJobData.points[index] = nativePoint;
+                CopyParameters(ref jiggleTreeJobData.points[index], parameters);
             }
         }
     }
@@ -103,7 +100,7 @@ public class JiggleTree : INativeDisposable {
 
     public void SetColliderIndexOffset(int offset) {
         if (!hasJiggleTreeStruct) {
-            GetStruct();
+            GetStruct(out _);
         }
         jiggleTreeJobData.colliderIndexOffset = (uint)offset;
     }
@@ -113,7 +110,7 @@ public class JiggleTree : INativeDisposable {
             throw new UnityException("JiggleTree.SetTransformIndexOffset: offset must be non-negative");
         }
         if (!hasJiggleTreeStruct) {
-            GetStruct();
+            GetStruct(out _);
         }
         jiggleTreeJobData.transformIndexOffset = (uint)offset;
     }

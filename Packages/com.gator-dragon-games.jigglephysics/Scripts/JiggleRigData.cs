@@ -234,6 +234,11 @@ public struct JiggleRigData {
         return transformToCachedDataMap[t];
 #endif
     }
+
+    internal void CopyCacheLookupFrom(JiggleRigData source) {
+        transformCachedData = source.transformCachedData;
+        transformToCachedDataMap = source.transformToCachedDataMap;
+    }
     
     public void GetJiggleBoneParameter(ref JiggleSimulatedPoint point, float normalizedDistanceFromRoot) {
         jiggleTreeInputParameters.ToJigglePointParameters(ref point, normalizedDistanceFromRoot);

@@ -182,7 +182,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
 
     public static Transform GetDummyTransform(int index) {
         while (dummyTransforms.Count <= index) {
-            Transform dummyTransform = new GameObject($"JigglePhysicsDummyTransform{index}").transform;
+            Transform dummyTransform = new GameObject("JigglePhysicsDummyTransform").transform;
             Object.DontDestroyOnLoad(dummyTransform.gameObject);
             dummyTransform.gameObject.hideFlags = HideFlags.HideAndDontSave;
             dummyTransforms.Add(dummyTransform);
@@ -434,7 +434,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
     }
 
     private void WriteOut() {
-        #if UNITY_EDITOR
+        #if UNITY_EDITOR && JIGGLE_PHYSICS_DEBUG
         if (!GetIsValid(out var failReason)) {
             Debug.LogError(failReason);
         }
@@ -522,7 +522,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
 
     private bool TryAddTransformsToSlice(int index, JiggleTree jiggleTree) {
         jiggleTree.SetTransformIndexOffset(index);
-        var jiggleTreeJobData = jiggleTree.GetStruct();
+        jiggleTree.GetStruct(out var jiggleTreeJobData);
         // validate
         for (int o = 0; o < jiggleTreeJobData.pointCount; o++) {
             if (jiggleTree.bones[o]) continue;
@@ -575,7 +575,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
     }
 
     private void AddTreeToSlice(JiggleTree jiggleTree) {
-        var jiggleTreeJobData = jiggleTree.GetStruct();
+        jiggleTree.GetStruct(out var jiggleTreeJobData);
         int index = (int)jiggleTreeJobData.transformIndexOffset;
         
         if (index < 0) {
@@ -583,6 +583,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
         }
         
         jiggleTreeStructsArray[treeCount] = jiggleTreeJobData;
+        
         var root = jiggleTree.bones[0];
         if (!root) {
             root = GetDummyTransform(index);
@@ -771,7 +772,8 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
 
             for (int i = 0; i < pendingAddCount; i++) {
                 var jiggleTree = pendingAddTrees[i];
-                var pointCount = (int)jiggleTree.GetStruct().pointCount;
+                jiggleTree.GetStruct(out var structOut);
+                var pointCount = (int)structOut.pointCount;
                 if (pointCount != jiggleTree.bones.Length) {
                     jiggleTree.SetDirty();
                     JigglePhysics.SetGlobalDirty();
