@@ -71,6 +71,36 @@ public class JiggleTree : INativeDisposable {
         }
     }
 
+    internal void UpdatePointParameters(int index, JiggleSimulatedPoint parameters) {
+        var point = points[index];
+        CopyParameters(ref point, parameters);
+        points[index] = point;
+
+        if (hasJiggleTreeStruct) {
+            unsafe {
+                var nativePoint = jiggleTreeJobData.points[index];
+                CopyParameters(ref nativePoint, parameters);
+                jiggleTreeJobData.points[index] = nativePoint;
+            }
+        }
+    }
+
+    private static void CopyParameters(ref JiggleSimulatedPoint destination, JiggleSimulatedPoint source) {
+        destination.rootElasticity = source.rootElasticity;
+        destination.angleElasticity = source.angleElasticity;
+        destination.angleLimited = source.angleLimited;
+        destination.angleLimit = source.angleLimit;
+        destination.angleLimitSoften = source.angleLimitSoften;
+        destination.lengthElasticity = source.lengthElasticity;
+        destination.elasticitySoften = source.elasticitySoften;
+        destination.gravityMultiplier = source.gravityMultiplier;
+        destination.blend = source.blend;
+        destination.airDrag = source.airDrag;
+        destination.drag = source.drag;
+        destination.ignoreRootMotion = source.ignoreRootMotion;
+        destination.collisionRadius = source.collisionRadius;
+    }
+
     public void SetColliderIndexOffset(int offset) {
         if (!hasJiggleTreeStruct) {
             GetStruct();

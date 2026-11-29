@@ -72,7 +72,7 @@ public static class JigglePhysics {
         initializedRendering = false;
         _globalDirty = true;
         jobs?.Dispose();
-        jobs = new JiggleJobs(Time.fixedTimeAsDouble, Time.fixedDeltaTime);
+        jobs = CreateJiggleJobs(Time.fixedTimeAsDouble, Time.fixedDeltaTime);
     }
 
     public static void Dispose() {
@@ -189,11 +189,77 @@ public static class JigglePhysics {
         if (!_globalDirty) {
             return jobs;
         }
-        jobs ??= new JiggleJobs(fixedTime, fixedDeltaTime);
+        jobs ??= CreateJiggleJobs(fixedTime, fixedDeltaTime);
         jobs.SetFixedDeltaTime(fixedDeltaTime);
         GetJiggleTrees();
         _globalDirty = false;
         return jobs;
+    }
+
+    private static JiggleJobs CreateJiggleJobs(double fixedTime, float fixedDeltaTime) {
+        var newJobs = new JiggleJobs(fixedTime, fixedDeltaTime);
+        newJobs.OnBeforeSimulate += UpdatePendingParameters;
+        return newJobs;
+    }
+
+    private static void UpdatePendingParameters() {
+        if (jiggleRootLookup == null) {
+            return;
+        }
+
+        bool hasPendingParameters = false;
+        foreach (var segment in jiggleRootLookup.Values) {
+            if (segment.ParametersDirty) {
+                hasPendingParameters = true;
+                break;
+            }
+        }
+        if (!hasPendingParameters) {
+            return;
+        }
+
+        for (int treeIndex = 0; treeIndex < rootJiggleTreeSegments.Count; treeIndex++) {
+            var tree = rootJiggleTreeSegments[treeIndex].jiggleTree;
+            if (tree == null) {
+                continue;
+            }
+
+            for (int pointIndex = 0; pointIndex < tree.points.Length; pointIndex++) {
+                var bone = tree.bones[pointIndex];
+                if (bone == null) {
+                    continue;
+                }
+
+                var segment = GetOwningJiggleTreeSegment(bone);
+                if (segment == null || !segment.ParametersDirty) {
+                    continue;
+                }
+
+                var rigData = segment.jiggleRigData;
+                if (!rigData.GetCacheIsValid()) {
+                    rigData.BuildNormalizedDistanceFromRootList();
+                }
+                var cache = rigData.GetCache(bone);
+                var point = tree.points[pointIndex];
+                rigData.GetJiggleBoneParameter(ref point, cache.normalizedDistanceFromRoot);
+                tree.UpdatePointParameters(pointIndex, point);
+            }
+        }
+
+        foreach (var segment in jiggleRootLookup.Values) {
+            segment.ClearParameterUpdate();
+        }
+    }
+
+    private static JiggleTreeSegment GetOwningJiggleTreeSegment(Transform bone) {
+        var current = bone;
+        while (current != null) {
+            if (jiggleRootLookup.TryGetValue(current, out var segment)) {
+                return segment;
+            }
+            current = current.parent;
+        }
+        return null;
     }
 
     private static void GetJiggleTrees() {

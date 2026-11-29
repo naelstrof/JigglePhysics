@@ -61,6 +61,7 @@ public class JiggleJobs {
 
     public delegate void JiggleFinishSimulateAction(JiggleJobs job, double simulatedTime);
     public event JiggleFinishSimulateAction OnFinishSimulate;
+    internal event System.Action OnBeforeSimulate;
 
     public JiggleJobs(double fixedTime, float fixedDeltaTime) {
         _memoryBus = new JiggleMemoryBus();
@@ -168,6 +169,16 @@ public class JiggleJobs {
     }
 
     public void Simulate(double simulateTime, double realTime, int timeIncrements) {
+        // TODO: Use an external monobehavior to update gravity?
+        var gravity = Physics.gravity;
+        if (hasHandleSimulate) {
+            handleSimulate.Complete();
+            Free();
+            OnFinishSimulate?.Invoke(this, simulateTime);
+        }
+
+        OnBeforeSimulate?.Invoke();
+
         if (_memoryBus.transformCount == 0) {
             _memoryBus.CommitTrees();
             _memoryBus.CommitColliders();
@@ -182,14 +193,6 @@ public class JiggleJobs {
             jobBroadPhaseClear.UpdateArrays(_memoryBus);
             jobInputInterpolation.UpdateArrays(_memoryBus);
             return;
-        }
-
-        // TODO: Use an external monobehavior to update gravity?
-        var gravity = Physics.gravity;
-        if (hasHandleSimulate) {
-            handleSimulate.Complete();
-            Free();
-            OnFinishSimulate?.Invoke(this, simulateTime);
         }
 
         _memoryBus.RotateBuffers();

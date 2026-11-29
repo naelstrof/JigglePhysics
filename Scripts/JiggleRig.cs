@@ -29,6 +29,13 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
         jiggleRigData.jiggleTreeInputParameters = newParameters;
     }
 
+    /// <summary>
+    /// Updates the simulation with the current input parameters without resetting jiggle motion.
+    /// </summary>
+    public void UpdateParameters() {
+        segment?.UpdateParameters();
+    }
+
     #if !JIGGLEPHYSICS_DISABLE_ON_ENABLE
     private void OnEnable() {
         OnInitialize();
@@ -40,6 +47,12 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
         OnRemove();
     }
     #endif
+
+    private void LateUpdate() {
+        if (animatedParameters) {
+            UpdateParameters();
+        }
+    }
 
     public void SetBlend(float blend) {
         jiggleRigData.jiggleTreeInputParameters.blend = blend;
@@ -96,6 +109,9 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
             jiggleRigData = JiggleRigData.Default();
         }
         jiggleRigData.OnValidate();
+        if (Application.isPlaying) {
+            UpdateParameters();
+        }
     }
 
     private void OnDrawGizmosSelected() {

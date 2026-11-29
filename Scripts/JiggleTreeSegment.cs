@@ -10,6 +10,15 @@ public class JiggleTreeSegment {
     public JiggleTreeSegment parent { get; private set; }
     private IJiggleParameterProvider jiggleProvider;
     public JiggleRigData jiggleRigData => jiggleProvider.GetJiggleRigData();
+    internal bool ParametersDirty { get; private set; }
+
+    internal void UpdateParameters() {
+        ParametersDirty = true;
+    }
+
+    internal void ClearParameterUpdate() {
+        ParametersDirty = false;
+    }
 
     public void SetParent(JiggleTreeSegment jiggleTree) {
         parent?.SetDirty();

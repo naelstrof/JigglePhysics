@@ -25,11 +25,16 @@ public class JiggleMemoryFragmenter {
     }
     
     public int GetHighestAllocatedIndex() {
-        if (fragments.Count <= 0) {
-            return currentSize;
+        if (currentSize <= 0) {
+            return -1;
         }
-        var lastFragment = fragments[^1];
-        return lastFragment.startIndex - 1;
+        if (fragments.Count > 0) {
+            var lastFragment = fragments[^1];
+            if (lastFragment.startIndex + lastFragment.count == currentSize) {
+                return lastFragment.startIndex - 1;
+            }
+        }
+        return currentSize - 1;
     }
 
     public bool TryAllocate(int size, out int startIndex) {
@@ -55,7 +60,11 @@ public class JiggleMemoryFragmenter {
 
     public void Resize(int newSize) {
         Assert.IsTrue(currentSize <= newSize);
-        if (fragments.Count != 0) {
+        if (newSize == currentSize) {
+            return;
+        }
+
+        if (fragments.Count != 0 && fragments[^1].startIndex + fragments[^1].count == currentSize) {
             var fragment = fragments[^1];
             fragment.count += newSize - currentSize;
             fragments[^1] = fragment;
