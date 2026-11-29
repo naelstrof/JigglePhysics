@@ -168,7 +168,7 @@ public class JiggleJobs {
         freePointers.Clear();
     }
 
-    public void Simulate(double simulateTime, double realTime, int timeIncrements) {
+    public JobHandle Simulate(double simulateTime, double realTime, int timeIncrements) {
         // TODO: Use an external monobehavior to update gravity?
         var gravity = Physics.gravity;
         if (hasHandleSimulate) {
@@ -192,7 +192,7 @@ public class JiggleJobs {
             jobBroadPhase.UpdateArrays(_memoryBus);
             jobBroadPhaseClear.UpdateArrays(_memoryBus);
             jobInputInterpolation.UpdateArrays(_memoryBus);
-            return;
+            return default;
         }
 
         _memoryBus.RotateBuffers();
@@ -250,6 +250,7 @@ public class JiggleJobs {
         jobSimulate.timeStamp = simulateTime;
         handleSimulate = jobSimulate.ScheduleParallel(_memoryBus.treeCount, 1, JobHandle.CombineDependencies(handleBroadPhase, handleInputInterpolate));
         hasHandleSimulate = true;
+        return handleSimulate;
     }
 
     public void ScheduleAdd(JiggleTree tree) {

@@ -485,10 +485,10 @@ public class JiggleMemoryBusTests {
         Assert.Contains(childVirtualPointIndex, childPointIndices,
             "Virtual tips must be assigned to the segment responsible for their bone.");
 
-        var parentPoint = tree.GetPoint(parentPointIndex);
+        var parentPoint = tree.GetPointVerlet(parentPointIndex);
         parentPoint.position = new float3(12f, 13f, 14f);
         parentPoint.lastPosition = new float3(15f, 16f, 17f);
-        tree.SetPointImmediate(parentPointIndex, parentPoint);
+        tree.SetPointVerletImmediate(parentPointIndex, parentPoint);
 
         var parentParameters = parentRig.GetInputParameters();
         parentParameters.stiffness = new JiggleTreeCurvedFloat(1f) {
@@ -519,8 +519,8 @@ public class JiggleMemoryBusTests {
             "The nested rig root should use the child rig's parameters.");
         Assert.AreEqual(0.0625f, tree.GetPoint(childPointIndex).parameters.angleElasticity, 0.0001f,
             "The nested rig's parameters should continue through its descendants.");
-        Assert.AreEqual(new float3(12f, 13f, 14f), tree.GetPoint(parentPointIndex).position);
-        Assert.AreEqual(new float3(15f, 16f, 17f), tree.GetPoint(parentPointIndex).lastPosition);
+        Assert.AreEqual(new float3(12f, 13f, 14f), tree.GetPoint(parentPointIndex).verlet.position);
+        Assert.AreEqual(new float3(15f, 16f, 17f), tree.GetPoint(parentPointIndex).verlet.lastPosition);
 
         childRig.OnRemove();
         childRig.gameObject.SetActive(false);
@@ -596,9 +596,9 @@ public class JiggleMemoryBusTests {
     }
 
     private JiggleTree CreateTreeWithPersonalColliders(int personalColliderCount, float personalColliderRadius, params Transform[] bones) {
-        var points = new List<JiggleSimulatedPoint>(bones.Length);
+        var points = new List<JigglePoint>(bones.Length);
         for (int i = 0; i < bones.Length; i++) {
-            points.Add(new JiggleSimulatedPoint {
+            points.Add(new JigglePoint {
                 hasTransform = true,
                 parentIndex = (short)(i - 1),
                 restPosition = bones[i].localPosition,

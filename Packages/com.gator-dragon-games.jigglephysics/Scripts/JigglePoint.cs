@@ -1,10 +1,18 @@
 using System;
+using System.Runtime.InteropServices;
 using Unity.Collections;
 using Unity.Mathematics;
 
 namespace GatorDragonGames.JigglePhysics {
 
-public struct JiggleSimulationParameters {
+[StructLayout(LayoutKind.Sequential)]
+public struct JigglePointVerlet {
+    public float3 lastPosition;
+    public float3 position;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct JigglePointParameters {
     public float rootElasticity;
     public float angleElasticity;
     public bool angleLimited;
@@ -20,10 +28,10 @@ public struct JiggleSimulationParameters {
     public float collisionRadius;
 }
 
-public struct JiggleSimulatedPoint {
+[StructLayout(LayoutKind.Sequential)]
+public struct JigglePoint {
     // Generated at runtime
-    public float3 lastPosition;
-    public float3 position;
+    public JigglePointVerlet verlet;
     public float3 workingPosition;
     public float3 parentPose;
     public float3 pose;
@@ -42,7 +50,7 @@ public struct JiggleSimulatedPoint {
     public quaternion restRotation;
     public int childrenCount => childrenIndices.Length;
     
-    public JiggleSimulationParameters parameters;
+    public JigglePointParameters parameters;
 
     private static bool GetIsValid(float3 vector) {
         return !float.IsNaN(vector.x) && !float.IsNaN(vector.y) && !float.IsNaN(vector.z);
@@ -52,11 +60,11 @@ public struct JiggleSimulatedPoint {
     }
 
     public bool GetIsValid(int pointCount, out string failReason) {
-        if (!GetIsValid(lastPosition)) {
+        if (!GetIsValid(verlet.lastPosition)) {
             failReason = "lastPosition is NaN";
             return false;
         }
-        if (!GetIsValid(position)) {
+        if (!GetIsValid(verlet.position)) {
             failReason = "position is NaN";
             return false;
         }
@@ -100,7 +108,7 @@ public struct JiggleSimulatedPoint {
     }
 
     public override string ToString() {
-        return $"(position: {position},\nlastPosition: {lastPosition},\n" +
+        return $"(position: {verlet.position},\nlastPosition: {verlet.lastPosition},\n" +
                $"workingPosition: {workingPosition},\n" +
                $"parentPose: {parentPose},\npose: {pose},\ndesiredLengthToParent:{desiredLengthToParent},\n" +
                $"animated: {animated},\n parentIndex: {parentIndex},\n " +
@@ -108,11 +116,11 @@ public struct JiggleSimulatedPoint {
     }
 
     public void Sanitize() {
-        if (!GetIsValid(lastPosition)) {
-            lastPosition = float3.zero;
+        if (!GetIsValid(verlet.lastPosition)) {
+            verlet.lastPosition = float3.zero;
         }
-        if (!GetIsValid(position)) {
-            position = float3.zero;
+        if (!GetIsValid(verlet.position)) {
+            verlet.position = float3.zero;
         }
         if (!GetIsValid(workingPosition)) {
             workingPosition = float3.zero;
