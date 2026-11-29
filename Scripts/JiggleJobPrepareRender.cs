@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace GatorDragonGames.JigglePhysics {
 [BurstCompile]
-public struct JiggleJobPrepareRender : IJob {
+public struct JiggleJobPrepareRender : IJob, INativeDisposable {
     [NativeDisableParallelForRestriction,ReadOnly]
     public NativeArray<JiggleCollider> personalColliders;
     [NativeDisableParallelForRestriction,ReadOnly]
@@ -97,6 +97,11 @@ public struct JiggleJobPrepareRender : IJob {
         if (sphereBounds.IsCreated) {
             sphereBounds.Dispose();
         }
+    }
+
+    public JobHandle Dispose(JobHandle inputDeps) {
+        Dispose();
+        return inputDeps;
     }
 }
 }

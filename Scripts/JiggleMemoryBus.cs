@@ -28,7 +28,7 @@ public struct PoseData {
     }
 }
 
-public class JiggleMemoryBus {
+public class JiggleMemoryBus : INativeDisposable {
     // : IContainer<JiggleTreeStruct> {
     public int treeCapacity { get; private set; }
     public int transformCapacity { get; private set; }
@@ -985,6 +985,10 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
         doubleBufferSceneColliderTransformAccessArray?.Dispose();
     }
 
+    public JobHandle Dispose(JobHandle inputDeps) {
+        Dispose();
+        return inputDeps;
+    }
 }
 
 }
