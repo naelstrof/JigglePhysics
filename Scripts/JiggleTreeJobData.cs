@@ -20,34 +20,34 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
     public int2 minExtentPosition;
     public int2 maxExtentPosition;
     
-    public JiggleSimulatedPoint* points;
+    public JigglePoint* points;
     public const int MAX_POINTS = 2048;
 
-    public JiggleTreeJobData(EntityId rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JiggleSimulatedPoint[] inputPoints) {
+    public JiggleTreeJobData(EntityId rootID, int transformIndexOffset, int colliderIndexOffset, int colliderCount, JigglePoint[] inputPoints) {
         this.rootID = rootID;
         pointCount = (uint)inputPoints.Length;
         this.colliderIndexOffset = (uint)colliderIndexOffset;
         this.transformIndexOffset = (uint)transformIndexOffset;
         this.colliderCount = (uint)colliderCount;
-        points = (JiggleSimulatedPoint*)UnsafeUtility.Malloc(
-            sizeof(JiggleSimulatedPoint) * MAX_POINTS,
-            UnsafeUtility.AlignOf<JiggleSimulatedPoint>(),
+        points = (JigglePoint*)UnsafeUtility.Malloc(
+            sizeof(JigglePoint) * MAX_POINTS,
+            UnsafeUtility.AlignOf<JigglePoint>(),
             Allocator.Persistent
         );
-        fixed (JiggleSimulatedPoint* src = inputPoints) {
-            UnsafeUtility.MemCpy(points, src, sizeof(JiggleSimulatedPoint) * pointCount);
+        fixed (JigglePoint* src = inputPoints) {
+            UnsafeUtility.MemCpy(points, src, sizeof(JigglePoint) * pointCount);
         }
 
         minExtentPosition = new int2(0);
         maxExtentPosition = new int2(0);
     }
 
-    public void Set(EntityId newRootID, JiggleSimulatedPoint[] inputPoints, int pointCount, int colliderCount) {
+    public void Set(EntityId newRootID, JigglePoint[] inputPoints, int pointCount, int colliderCount) {
         this.colliderCount = (uint)colliderCount;
         this.pointCount = (uint)pointCount;
         rootID = newRootID;
-        fixed (JiggleSimulatedPoint* src = inputPoints) {
-            UnsafeUtility.MemCpy(points, src, sizeof(JiggleSimulatedPoint) * pointCount);
+        fixed (JigglePoint* src = inputPoints) {
+            UnsafeUtility.MemCpy(points, src, sizeof(JigglePoint) * pointCount);
         }
     }
 
@@ -68,20 +68,20 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
         for (int i = 0; i < pointCount; i++) {
             var point = points[i];
             if (point.hasTransform) {
-                Gizmos.DrawWireSphere(point.position, point.worldRadius);
+                Gizmos.DrawWireSphere(point.verlet.position, point.worldRadius);
             } else {
                 if (point.parentIndex == -1) {
                     Gizmos.color = Color.magenta;
                     Gizmos.DrawWireSphere(point.pose, 0.05f);
                 } else {
                     Gizmos.color = Color.magenta;
-                    Gizmos.DrawWireSphere(point.position, 0.05f);
+                    Gizmos.DrawWireSphere(point.verlet.position, 0.05f);
                 }
             }
             if (point.childrenCount != 0) {
                 var child = points[point.childrenIndices[0]];
                 Gizmos.color = Color.cyan;
-                Gizmos.DrawLine(point.position, child.position);
+                Gizmos.DrawLine(point.verlet.position, child.verlet.position);
             }
         }
     }

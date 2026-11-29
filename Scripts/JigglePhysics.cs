@@ -9,7 +9,7 @@ public static class JigglePhysics {
     private static Dictionary<Transform, JiggleTreeSegment> jiggleRootLookup;
     private static bool _globalDirty = true;
     private static readonly List<Transform> tempTransforms = new ();
-    private static readonly List<JiggleSimulatedPoint> tempPoints = new();
+    private static readonly List<JigglePoint> tempPoints = new();
     private static readonly List<JiggleTreeSegment> tempPointOwners = new();
     private static readonly List<JiggleCollider> tempColliders = new ();
     private static readonly List<Transform> tempColliderTransforms = new ();
@@ -218,28 +218,27 @@ public static class JigglePhysics {
             if (tree != null && pointIndices.Count > 0) {
                 var rigData = segment.GetParameterRigData(out var providerCache);
                 for (int i = 0; i < pointIndices.Count; i++) {
-                    unsafe {
-                        var pointIndex = pointIndices[i];
-                        if (pointIndex < 0 || pointIndex >= tree.pointCount) {
-                            continue;
-                        }
-                        var bone = tree.bones[pointIndex];
-                        if (bone == null) {
-                            continue;
-                        }
-
-                        var cache = segment.GetCacheOrRebuild(ref rigData, providerCache, bone);
-                        var point = tree.GetPoint(pointIndex);
-                        rigData.GetJiggleBoneParameter(ref point.parameters, cache.normalizedDistanceFromRoot);
-                        if (point.hasTransform && ((rigData.excludeRoot && bone == rigData.rootBone) || rigData.GetIsExcluded(bone))) {
-                            point.parameters.angleElasticity = 1f;
-                            point.parameters.lengthElasticity = 1f;
-                            point.parameters.rootElasticity = 1f;
-                            point.parameters.elasticitySoften = 0f;
-                        } 
-                        tree.UpdatePointParameters(pointIndex, point.parameters);
+                    var pointIndex = pointIndices[i];
+                    if (pointIndex < 0 || pointIndex >= tree.pointCount) {
+                        continue;
                     }
+                    var bone = tree.bones[pointIndex];
+                    if (bone == null) {
+                        continue;
+                    }
+
+                    var cache = segment.GetCacheOrRebuild(ref rigData, providerCache, bone);
+                    var point = tree.GetPoint(pointIndex);
+                    rigData.GetJiggleBoneParameter(ref point.parameters, cache.normalizedDistanceFromRoot);
+                    if (point.hasTransform && ((rigData.excludeRoot && bone == rigData.rootBone) || rigData.GetIsExcluded(bone))) {
+                        point.parameters.angleElasticity = 1f;
+                        point.parameters.lengthElasticity = 1f;
+                        point.parameters.rootElasticity = 1f;
+                        point.parameters.elasticitySoften = 0f;
+                    } 
+                    tree.UpdatePointParameters(pointIndex, point.parameters);
                 }
+                tree.ApplySafePointVerletSwap();
             }
             segment.ClearParameterUpdate();
         }
@@ -292,9 +291,11 @@ public static class JigglePhysics {
             backProjection = jiggleRig.rootBone.position + jiggleRig.rootBone.up * 0.25f;
         }
         jiggleRig.rootBone.GetLocalPositionAndRotation(out var localPosition, out var localRotation);
-        var point = new JiggleSimulatedPoint() { // Back projected virtual root
-            position = backProjection,
-            lastPosition = backProjection,
+        var point = new JigglePoint() { // Back projected virtual root
+            verlet = new JigglePointVerlet() {
+                position = backProjection,
+                lastPosition = backProjection,   
+            },
             parentIndex = -1,
             hasTransform = false,
             animated = false,
@@ -338,7 +339,7 @@ public static class JigglePhysics {
         }
     }
 
-    private static void Visit(Transform t, List<Transform> transforms, List<JiggleSimulatedPoint> points, int parentIndex, JiggleRigData lastJiggleRig, JiggleTreeSegment lastJiggleTreeSegment, Vector3 lastPosition, float currentLength, out int newIndex) {
+    private static void Visit(Transform t, List<Transform> transforms, List<JigglePoint> points, int parentIndex, JiggleRigData lastJiggleRig, JiggleTreeSegment lastJiggleTreeSegment, Vector3 lastPosition, float currentLength, out int newIndex) {
         if (t == null) {
             newIndex = -1;
             return;
@@ -369,16 +370,18 @@ public static class JigglePhysics {
                     if (projDir.sqrMagnitude < MERGE_DISTANCE * MERGE_DISTANCE) {
                         var parentPoint = points[parentIndex];
                         if (parentPoint.parentIndex >= 0) {
-                            projDir = (Vector3)(parentPoint.position - points[parentPoint.parentIndex].position);
+                            projDir = (Vector3)(parentPoint.verlet.position - points[parentPoint.parentIndex].verlet.position);
                         }
                         if (projDir.sqrMagnitude < MERGE_DISTANCE * MERGE_DISTANCE) {
                             projDir = t.up * 0.1f;
                         }
                     }
                     var tipPos = currentPosition + projDir;
-                    var point = new JiggleSimulatedPoint() { // virtual projected tip
-                        position = tipPos,
-                        lastPosition = tipPos,
+                    var point = new JigglePoint() { // virtual projected tip
+                        verlet = new JigglePointVerlet() {
+                            position = tipPos,
+                            lastPosition = tipPos
+                        },
                         distanceFromRoot = currentLength,
                         parentIndex = (short)parentIndex,
                         hasTransform = false,
@@ -402,9 +405,11 @@ public static class JigglePhysics {
             if (points[parentIndex].hasTransform) {
                 currentLength += Vector3.Distance(lastPosition, t.position);
             }
-            var otherPoint = new JiggleSimulatedPoint() { // Regular point
-                position = currentPosition,
-                lastPosition = currentPosition,
+            var otherPoint = new JigglePoint() { // Regular point
+                verlet = new JigglePointVerlet() {
+                    position = currentPosition,
+                    lastPosition = currentPosition
+                },
                 distanceFromRoot = currentLength,
                 parentIndex = (short)parentIndex,
                 hasTransform = true,
@@ -425,9 +430,11 @@ public static class JigglePhysics {
             
             if (validChildrenCount == 0) {
                 transforms.Add(t);
-                var point = new JiggleSimulatedPoint() { // virtual projected tip
-                    position = currentPosition + (currentPosition - lastPosition),
-                    lastPosition = currentPosition + (currentPosition - lastPosition),
+                var point = new JigglePoint() { // virtual projected tip
+                    verlet = new JigglePointVerlet() {
+                        position = currentPosition + (currentPosition - lastPosition),
+                        lastPosition = currentPosition + (currentPosition - lastPosition)
+                    },
                     distanceFromRoot = currentLength,
                     parentIndex = (short)newIndex,
                     hasTransform = false,
@@ -459,9 +466,9 @@ public static class JigglePhysics {
 
     }
 
-    private static void AddChildToPoint(ref JiggleSimulatedPoint point, int childIndex) {
-        if (point.childrenCount>=JiggleSimulatedPoint.MAX_CHILDREN) {
-            Debug.LogWarning($"JigglePhysics: Bone exceeded maximum of {JiggleSimulatedPoint.MAX_CHILDREN} children, extra children will be ignored.");
+    private static void AddChildToPoint(ref JigglePoint point, int childIndex) {
+        if (point.childrenCount>=JigglePoint.MAX_CHILDREN) {
+            Debug.LogWarning($"JigglePhysics: Bone exceeded maximum of {JigglePoint.MAX_CHILDREN} children, extra children will be ignored.");
             return;
         }
         point.childrenIndices.Add((short)childIndex);

@@ -24,6 +24,13 @@ public class JiggleTreeSegment {
         ParametersDirty = true;
     }
 
+    public int GetPointCount() {
+        if (parent != null) {
+            return 0;
+        }
+        return jiggleTree?.pointCount ?? 0;
+    }
+
     internal void ClearParameterUpdate() {
         ParametersDirty = false;
     }

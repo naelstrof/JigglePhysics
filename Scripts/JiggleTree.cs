@@ -7,47 +7,44 @@ namespace GatorDragonGames.JigglePhysics {
 
 public class JiggleTree : INativeDisposable {
     public Transform[] bones;
-    private unsafe JiggleSimulatedPoint* points => jiggleTreeJobData.points;
+    private unsafe JigglePoint* points => jiggleTreeJobData.points;
     public int pointCount => (int)jiggleTreeJobData.pointCount;
 
     public Transform[] personalColliderTransforms;
     public JiggleCollider[] personalColliders;
 
     public event System.Action<JiggleTree> dirtied;
-    private List<PointSetCommand> pointSetCommands = new List<PointSetCommand>();
-
-    private struct PointSetCommand {
-        public int index;
-        public JiggleSimulatedPoint point;
-    }
+    private Dictionary<int, JigglePointVerlet> pointSetCommands = new Dictionary<int, JigglePointVerlet>();
     
-    public JiggleSimulatedPoint GetPoint(int index) {
+    public JigglePoint GetPoint(int index) {
         unsafe {
             return points[index];
         }
     }
+    
+    public JigglePointVerlet GetPointVerlet(int index) {
+        unsafe {
+            return points[index].verlet;
+        }
+    }
 
-    public void SetPointSafe(int index, JiggleSimulatedPoint point) {
-        pointSetCommands.Add(new PointSetCommand {
-            index = index,
-            point = point
-        });
+    public void SetPointVerletSafe(int index, JigglePointVerlet verlet) {
+        pointSetCommands.Add(index, verlet);
     }
     
-    public void SetPointImmediate(int index, JiggleSimulatedPoint point) {
+    public void SetPointVerletImmediate(int index, JigglePointVerlet verlet) {
         unsafe {
-            CopySimulation(ref points[index], point);
-            CopyParameters(ref points[index], point.parameters);
+            points[index].verlet = verlet;
         }
     }
 
-    private void OnJigglePoseCompleted() {
+    public void ApplySafePointVerletSwap() {
         foreach(var pointSetCommand in pointSetCommands) {
             unsafe {
-                CopySimulation(ref points[pointSetCommand.index], pointSetCommand.point);
-                CopyParameters(ref points[pointSetCommand.index], pointSetCommand.point.parameters);
+                points[pointSetCommand.Key].verlet = pointSetCommand.Value;
             }
         }
+        pointSetCommands.Clear();
     }
 
     public bool dirty { get; private set; }
@@ -102,19 +99,10 @@ public class JiggleTree : INativeDisposable {
         }
     }
 
-    internal void UpdatePointParameters(int index, JiggleSimulationParameters parameters) {
+    internal void UpdatePointParameters(int index, JigglePointParameters parameters) {
         unsafe {
-            CopyParameters(ref jiggleTreeJobData.points[index], parameters);
+            jiggleTreeJobData.points[index].parameters = parameters;
         }
-    }
-
-    private static void CopySimulation(ref JiggleSimulatedPoint destination, JiggleSimulatedPoint source) {
-        destination.position = source.position;
-        destination.lastPosition = source.lastPosition;
-    }
-
-    private static void CopyParameters(ref JiggleSimulatedPoint destination, JiggleSimulationParameters source) {
-        destination.parameters = source;
     }
 
     public void SetColliderIndexOffset(int offset) {
@@ -128,7 +116,7 @@ public class JiggleTree : INativeDisposable {
         jiggleTreeJobData.transformIndexOffset = (uint)offset;
     }
 
-    public JiggleTree(List<Transform> bones, List<JiggleSimulatedPoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
+    public JiggleTree(List<Transform> bones, List<JigglePoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         dirty = false;
         this.bones = bones.ToArray();
         this.personalColliders = personalColliders.ToArray();
@@ -141,7 +129,7 @@ public class JiggleTree : INativeDisposable {
         jiggleTreeJobData = new JiggleTreeJobData(rootID, -1, 0, personalColliders.Count, points.ToArray());
     }
 
-    public void Set(List<Transform> bones, List<JiggleSimulatedPoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
+    public void Set(List<Transform> bones, List<JigglePoint> points, List<Transform> personalColliderTransforms, List<JiggleCollider> personalColliders) {
         var bonesCount = bones.Count;
         if (bonesCount == this.bones.Length) {
             bones.CopyTo(this.bones);
@@ -166,7 +154,6 @@ public class JiggleTree : INativeDisposable {
 #endif
         jiggleTreeJobData.Set(rootID, points.ToArray(), pointCount, personalCollidersCount);
 
-        JigglePhysics.JigglePoseCompleted += OnJigglePoseCompleted;
         dirty = false;
     }
 

@@ -59,7 +59,7 @@ public struct JiggleTreeInputParameters {
     public bool useBlend;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void ToJigglePointParameters(ref JiggleSimulationParameters parameters, float normalizedDistanceFromRoot) {
+    public void ToJigglePointParameters(ref JigglePointParameters parameters, float normalizedDistanceFromRoot) {
         // Clamp once up front to keep curves happy and avoid repeated clamps.
         float t = Mathf.Clamp01(normalizedDistanceFromRoot);
 

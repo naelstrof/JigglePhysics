@@ -57,6 +57,18 @@ public class JiggleRig : MonoBehaviour, IJiggleParameterProvider {
         return jiggleRigData.jiggleTreeInputParameters.useBlend ? jiggleRigData.jiggleTreeInputParameters.blend : 1f;
     }
 
+    public int GetPointCount() {
+        return segment?.GetPointCount() ?? 0;
+    }
+    
+    public JigglePoint GetPoint(int index) {
+        return segment.jiggleTree.GetPoint(index);
+    }
+    
+    public void SetPointVerlet(int index, JigglePointVerlet point) {
+        segment.jiggleTree.SetPointVerletSafe(index, point);
+    }
+
     public void OnInitialize() {
         if (jiggleRigData.rootBone == null) {
             throw new UnityException("Jiggle Rig enabled without a root bone assigned!");

@@ -240,7 +240,7 @@ public struct JiggleRigData {
         transformToCachedDataMap = source.transformToCachedDataMap;
     }
     
-    public void GetJiggleBoneParameter(ref JiggleSimulationParameters parameters, float normalizedDistanceFromRoot) {
+    public void GetJiggleBoneParameter(ref JigglePointParameters parameters, float normalizedDistanceFromRoot) {
         jiggleTreeInputParameters.ToJigglePointParameters(ref parameters, normalizedDistanceFromRoot);
     }
     
@@ -282,7 +282,7 @@ public struct JiggleRigData {
                 if (simulatedPoint.parentIndex == -1) continue;
                 var parentPoint = jiggleTree.GetPoint(simulatedPoint.parentIndex);
                 if (!parentPoint.hasTransform) continue;
-                DrawBone(parentPoint.position, simulatedPoint.position, jiggleTree.bones[index].lossyScale, parentPoint.parameters.collisionRadius, parentPoint.parameters.angleLimit, cam);
+                DrawBone(parentPoint.verlet.position, simulatedPoint.verlet.position, jiggleTree.bones[index].lossyScale, parentPoint.parameters.collisionRadius, parentPoint.parameters.angleLimit, cam);
             }
         }
     }
