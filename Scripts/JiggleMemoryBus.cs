@@ -34,7 +34,6 @@ public class JiggleMemoryBus : INativeDisposable {
         public bool Equals(JiggleTree x, JiggleTree y) => ReferenceEquals(x, y);
         public int GetHashCode(JiggleTree tree) => RuntimeHelpers.GetHashCode(tree);
     }
-    // : IContainer<JiggleTreeStruct> {
     public int treeCapacity { get; private set; }
     public int transformCapacity { get; private set; }
     private JiggleTreeJobData[] jiggleTreeStructsArray;
@@ -891,11 +890,6 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
         pendingSceneColliderAdd.Add(jiggleCollider);
     }
 
-    /// <summary>
-    /// Batch-add colliders with O(n+m) dedup instead of O(n*m).
-    /// Builds a HashSet of existing pending transforms once, then checks each
-    /// new collider against the set instead of scanning the list per collider.
-    /// </summary>
     public void ScheduleAddBatch(List<JiggleColliderSerializable> colliders) {
         int pendingCount = pendingSceneColliderAdd.Count;
         int addCount = colliders.Count;
@@ -926,11 +920,6 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
         pendingSceneColliderRemove.Add(jiggleCollider);
     }
 
-    /// <summary>
-    /// Batch-remove colliders with O(n+m) instead of O(n*m).
-    /// Builds a HashSet of transforms to remove, then does a single pass over
-    /// pendingSceneColliderAdd to cancel pending adds, and queues the rest for removal.
-    /// </summary>
     public void ScheduleRemoveBatch(List<JiggleColliderSerializable> colliders) {
         int removeCount = colliders.Count;
         if (removeCount == 0) return;
