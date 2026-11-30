@@ -154,6 +154,12 @@ public static class JigglePhysics {
     }
     
     private static bool GetJiggleTreeSegmentByBone(Transform t, out JiggleTreeSegment jiggleRoot) {
+#if UNITY_EDITOR
+        if (!Application.isPlaying) {
+            jiggleRoot = null;
+            return false;
+        }
+#endif
         if (jiggleRootLookup.TryGetValue(t, out JiggleTreeSegment root)) {
             jiggleRoot = root;
             return true;
