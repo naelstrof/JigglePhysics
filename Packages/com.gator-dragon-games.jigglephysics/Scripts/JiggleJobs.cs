@@ -371,6 +371,10 @@ public class JiggleJobs {
             }
         }
     }
+
+    public int GetOverlappingJigglePointsNoAlloc(Bounds bounds, JiggleTreeJobData[] pointCollections) {
+        return _memoryBus.GetOverlappingJigglePointsNoAlloc(bounds, pointCollections);
+    }
 }
 
 }

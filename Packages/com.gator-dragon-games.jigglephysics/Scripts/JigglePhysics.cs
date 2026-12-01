@@ -16,6 +16,7 @@ public static class JigglePhysics {
     private static List<JiggleTreeSegment> rootJiggleTreeSegments;
     private static bool initializedRendering = false;
     private static int skips = 0;
+    private static bool jobInProgress;
 
     public const float MERGE_DISTANCE = 0.001f;
 
@@ -26,6 +27,7 @@ public static class JigglePhysics {
     private static double lastFixedCurrentTime = 0f;
 
     public static event Action JigglePoseCompleted;
+    public static event Action JiggleSimulateBegin;
 
     public static void ScheduleSimulate(double realTime, float fixedDeltaTime) {
         if (hasRunThisFrame) {
@@ -39,9 +41,11 @@ public static class JigglePhysics {
             skips = Mathf.Min(skips + 1, 1);
         }
             
+        JiggleSimulateBegin?.Invoke();
         jobs = GetJiggleJobs(lastFixedCurrentTime, fixedDeltaTime);
         jobs.Simulate(lastFixedCurrentTime, realTime, skips);
         skips = 0;
+        jobInProgress = true;
         hasRunThisFrame = true;
     }
 
@@ -53,6 +57,7 @@ public static class JigglePhysics {
 
     public static void CompletePose() {
         jobs?.CompletePoses();
+        jobInProgress = false;
         JigglePoseCompleted?.Invoke();
     }
 
@@ -507,6 +512,15 @@ public static class JigglePhysics {
         }
 
         SetGlobalDirty();
+    }
+
+    public static int GetOverlappingJigglePointsNoAlloc(Bounds bounds, JiggleTreeJobData[] pointCollections) {
+        #if UNITY_EDITOR
+        if (jobInProgress) {
+            Debug.LogError("Reading unmanaged memory while a job is in progress can lead to undefined behavior. Please only call GetOverlappingJigglePointsNoAlloc via event JigglePoseCompleted or JiggleSimulateBegin. Or write a custom jiggle updater.");
+        }
+        #endif
+        return jobs.GetOverlappingJigglePointsNoAlloc(bounds, pointCollections);
     }
 
 }

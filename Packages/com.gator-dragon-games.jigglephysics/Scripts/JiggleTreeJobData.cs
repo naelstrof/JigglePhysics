@@ -18,6 +18,8 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
     
     public int2 minExtentPosition;
     public int2 maxExtentPosition;
+
+    public Bounds bounds;
     
     public JigglePoint* points;
     public const int MAX_POINTS = 2048;
@@ -39,6 +41,7 @@ public unsafe struct JiggleTreeJobData : INativeDisposable {
 
         minExtentPosition = new int2(0);
         maxExtentPosition = new int2(0);
+        bounds = new Bounds();
     }
 
     public void Set(EntityId newRootID, JigglePoint[] inputPoints, int pointCount, int colliderCount) {
