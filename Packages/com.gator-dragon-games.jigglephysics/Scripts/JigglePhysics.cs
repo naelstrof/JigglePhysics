@@ -41,7 +41,6 @@ public static class JigglePhysics {
             skips = Mathf.Min(skips + 1, 1);
         }
             
-        JiggleSimulateBegin?.Invoke();
         jobs = GetJiggleJobs(lastFixedCurrentTime, fixedDeltaTime);
         jobs.Simulate(lastFixedCurrentTime, realTime, skips);
         skips = 0;
@@ -209,7 +208,12 @@ public static class JigglePhysics {
     private static JiggleJobs CreateJiggleJobs(double fixedTime, float fixedDeltaTime) {
         var newJobs = new JiggleJobs(fixedTime, fixedDeltaTime);
         newJobs.OnBeforeSimulate += UpdatePendingParameters;
+        newJobs.OnBeforeSimulate += OnSimulateBegin;
         return newJobs;
+    }
+
+    private static void OnSimulateBegin() {
+        JiggleSimulateBegin?.Invoke();
     }
 
     private static void UpdatePendingParameters() {
