@@ -113,7 +113,7 @@ public struct JiggleJobSimulate : IJobFor {
         tree.maxExtentPosition = JiggleGridCell.GetKeyForPosition(max);
     }
 
-    private unsafe void VerletIntegrate(JiggleTreeJobData tree) {
+    private unsafe void VerletIntegrate(ref JiggleTreeJobData tree) {
         
         var rootPosition = tree.points[0].workingPosition;
         var rootLastPosition = tree.points[0].verlet.position;
@@ -380,7 +380,7 @@ public struct JiggleJobSimulate : IJobFor {
         }
         return false;
     }
-    private unsafe void Constrain(JiggleTreeJobData tree) {
+    private unsafe void Constrain(ref JiggleTreeJobData tree) {
         for (int i = 0; i < tree.pointCount; i++) {
             var point = tree.points+i;
             
@@ -567,15 +567,20 @@ public struct JiggleJobSimulate : IJobFor {
         }
     }
 
-    private unsafe void FinishStep(JiggleTreeJobData tree) {
+    private unsafe void FinishStep(ref JiggleTreeJobData tree) {
+        tree.bounds = new Bounds(tree.points[0].verlet.position, new float3(tree.points[0].worldRadius));
+        float maxRadius = 0f;
         for (int i = 0; i < tree.pointCount; i++) {
             var point = tree.points+i;
             point->verlet.lastPosition = point->verlet.position;
             point->verlet.position = point->workingPosition;
+            maxRadius = math.max(maxRadius, point->worldRadius);
+            tree.bounds.Encapsulate(point->verlet.position);
         }
+        tree.bounds.Expand(maxRadius);
     }
 
-    private unsafe void ApplyPose(JiggleTreeJobData tree) {
+    private unsafe void ApplyPose(ref JiggleTreeJobData tree) {
         var rootPoint = tree.points[1];
         var rootSimulationPosition = rootPoint.verlet.position;
         var rootPose = rootPoint.pose;
@@ -647,11 +652,12 @@ public struct JiggleJobSimulate : IJobFor {
         }
         #endif
         Cache(ref tree);
-        VerletIntegrate(tree);
-        Constrain(tree);
-        FinishStep(tree);
-        ApplyPose(tree);
-        jiggleTrees[index].Sanitize();
+        VerletIntegrate(ref tree);
+        Constrain(ref tree);
+        FinishStep(ref tree);
+        ApplyPose(ref tree);
+        tree.Sanitize();
+        jiggleTrees[index] = tree;
     }
 }
 

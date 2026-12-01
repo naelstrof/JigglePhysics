@@ -133,6 +133,8 @@ public class JiggleMemoryBus : INativeDisposable {
 
     private static List<Transform> dummyTransforms;
 
+    private bool treeStale = true;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Init() {
         if (dummyTransforms != null) {
@@ -207,6 +209,7 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
         interpolationCurrentPoseData = simulationOutputPoseData;
         simulationOutputPoseData = tempPoses;
         (inputPosesPrevious, inputPosesCurrent) = (inputPosesCurrent, inputPosesPrevious);
+        treeStale = true;
     }
 
     private void ResizeSceneColliderCapacity(int newColliderCapacity) {
@@ -1013,6 +1016,21 @@ public void GetResults(out JiggleTransform[] poses, out JiggleTreeJobData[] tree
         inputDeps.Complete();
         Dispose();
         return inputDeps;
+    }
+
+    public int GetOverlappingJigglePointsNoAlloc(Bounds bounds, JiggleTreeJobData[] pointCollections) {
+        if (treeStale) {
+            ReadIn(jiggleTreeStructs, jiggleTreeStructsArray, treeCount);
+            treeStale = false;
+        }
+        var overlapCount = 0;
+        var maxCount = pointCollections.Length;
+        for(int i=0;i<treeCount && i < maxCount;i++) {
+            if (bounds.Intersects(jiggleTreeStructsArray[i].bounds)) {
+                pointCollections[overlapCount++] = jiggleTreeStructsArray[i];
+            }
+        }
+        return overlapCount;
     }
 }
 

@@ -15,7 +15,7 @@ public class JiggleTree : INativeDisposable {
 
     public event System.Action<JiggleTree> dirtied;
     private Dictionary<int, JigglePointVerlet> pointSetCommands = new Dictionary<int, JigglePointVerlet>();
-    
+
     public JigglePoint GetPoint(int index) {
         unsafe {
             return points[index];
