@@ -8,7 +8,7 @@ using UnityEngine;
 namespace GatorDragonGames.JigglePhysics {
 
 [BurstCompile]
-public struct JiggleJobSimulate : IJobFor {
+public struct JiggleJobSimulate : IJobParallelFor {
     // TODO: doubles are strictly a bad way to track time, probably should be ints or longs.
     public double timeStamp;
     public float3 gravity;

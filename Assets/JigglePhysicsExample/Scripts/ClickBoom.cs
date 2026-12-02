@@ -1,5 +1,6 @@
-using System;
 using GatorDragonGames.JigglePhysics;
+using Unity.Burst;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -20,6 +21,32 @@ public class ClickBoom : MonoBehaviour {
         clickAction.asset.Disable();
         JigglePhysics.JiggleSimulateBegin -= OnJiggleSimulateBegin;
     }
+    
+    [BurstCompile]
+    private struct ClickBoomJob : IJiggleCustomJob {
+        public NativeArray<JiggleTreeJobData> trees;
+        
+        public float3 explosionCenter;
+        public float radius;
+        public float force;
+        
+        public void Setup(NativeArray<JiggleTreeJobData> trees) {
+            this.trees = trees;
+        }
+        public unsafe void Execute(int index) {
+            var tree = trees[index];
+            for (int i = 0; i < tree.pointCount; i++) {
+                var point = tree.points[i];
+                var explosionDirection = point.verlet.position - explosionCenter;
+                var distance = math.length(explosionDirection);
+                if (distance < radius) {
+                    var forceAdjust = (radius - distance) / radius;
+                    point.verlet.position += (float3)math.normalize(explosionDirection) * force * forceAdjust * 0.25f;
+                }
+                tree.points[i] = point;
+            }
+        }
+    }
 
     private void OnJiggleSimulateBegin() {
         if (!clickAction.action.IsPressed()) {
@@ -31,21 +58,10 @@ public class ClickBoom : MonoBehaviour {
         var ray = mainCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
         if (!Physics.Raycast(ray, out var hit)) return;
         var explosionCenter = hit.point;
-        int hits = JigglePhysics.GetOverlappingJigglePointsNoAlloc(new Bounds(explosionCenter, Vector3.one * (radius*2f)), rigData);
-        for(int j=0;j<hits;j++) {
-            var tree = rigData[j];
-            for (int i = 0; i < tree.pointCount; i++) {
-                unsafe {
-                    var point = tree.points[i];
-                    var explosionDirection = (Vector3)point.verlet.position - explosionCenter;
-                    var distance = explosionDirection.magnitude;
-                    if (distance < radius) {
-                        var force = (radius - distance) / radius;
-                        point.verlet.position += (float3)explosionDirection.normalized * force * 0.25f;
-                    }
-                    tree.points[i] = point;
-                }
-            }
-        }
+        JigglePhysics.ScheduleCustomJob(new ClickBoomJob() {
+            explosionCenter = (float3)explosionCenter,
+            radius = radius,
+            force = 1f
+        });
     }
 }
