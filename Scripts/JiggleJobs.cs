@@ -61,7 +61,33 @@ public class JiggleJobs {
 
     public delegate void JiggleFinishSimulateAction(JiggleJobs job, double simulatedTime);
     public event JiggleFinishSimulateAction OnFinishSimulate;
-    internal event System.Action OnBeforeSimulate;
+    internal event Action OnBeforeSimulate;
+    
+    private interface ICustomJobEntry {
+        JobHandle Schedule(NativeArray<JiggleTreeJobData> trees, int length, int innerLoopBatchSize, JobHandle dependency);
+    }
+
+    private sealed class CustomJobEntry<T> : ICustomJobEntry
+        where T : struct, IJiggleCustomJob {
+        private readonly T template;
+
+        public CustomJobEntry(T template) {
+            this.template = template;
+        }
+
+        public JobHandle Schedule(NativeArray<JiggleTreeJobData> trees, int length, int innerLoopBatchSize, JobHandle dependency) {
+            var job = template;
+            job.Setup(trees);
+            return job.Schedule(length, innerLoopBatchSize, dependency);
+        }
+    }
+
+    private readonly List<ICustomJobEntry> customJobs = new();
+
+    public void ScheduleCustomJob<T>(T job)
+        where T : struct, IJiggleCustomJob {
+        customJobs.Add(new CustomJobEntry<T>(job));
+    }
 
     public JiggleJobs(double fixedTime, float fixedDeltaTime) {
         _memoryBus = new JiggleMemoryBus();
@@ -108,7 +134,10 @@ public class JiggleJobs {
         if (hasHandleInputInterpolate) handleInputInterpolate.Complete();
         _memoryBus.Dispose();
         Free();
+        customJobs.Clear();
     }
+    
+    
 
     public JobHandle SchedulePoses(double timeAsDouble) {
         if (_memoryBus.transformCount == 0) {
@@ -196,6 +225,7 @@ public class JiggleJobs {
         }
 
         _memoryBus.RotateBuffers();
+        
         jobInterpolation.previousTimeStamp = jobInterpolation.timeStamp;
         jobInterpolation.timeStamp = jobSimulate.timeStamp;
         jobInputInterpolation.previousTimeStamp = jobInputInterpolation.timeStamp;
@@ -215,13 +245,20 @@ public class JiggleJobs {
         jobBroadPhaseClear.UpdateArrays(_memoryBus);
         jobInputInterpolation.UpdateArrays(_memoryBus);
 
+        var trees = _memoryBus.GetTrees(out var treeCount);
+        var handle = default(JobHandle);
         if (hasHandleSimulate) {
-            handlePersonalColliderRead = jobBulkPersonalColliderTransformRead.ScheduleReadOnly( _memoryBus.GetPersonalColliderTransformAccessArray(), 128, handleSimulate);
-            handleSceneColliderRead = jobBulkSceneColliderTransformRead.ScheduleReadOnly(_memoryBus.GetSceneColliderTransformAccessArray(), 128, handleSimulate);
-        } else {
-            handlePersonalColliderRead = jobBulkPersonalColliderTransformRead.ScheduleReadOnly( _memoryBus.GetPersonalColliderTransformAccessArray(), 128);
-            handleSceneColliderRead = jobBulkSceneColliderTransformRead.ScheduleReadOnly(_memoryBus.GetSceneColliderTransformAccessArray(), 128);
+            handle = handleSimulate;
         }
+
+        var treeLength = trees.Length;
+        foreach(var customJob in customJobs) {
+            handle = customJob.Schedule(trees, treeLength, 32, handle);
+        }
+        customJobs.Clear();
+
+        handlePersonalColliderRead = jobBulkPersonalColliderTransformRead.ScheduleReadOnly( _memoryBus.GetPersonalColliderTransformAccessArray(), 128, handle);
+        handleSceneColliderRead = jobBulkSceneColliderTransformRead.ScheduleReadOnly(_memoryBus.GetSceneColliderTransformAccessArray(), 128, handle);
 
         hasHandlePersonalColliderRead = true;
         hasHandleSceneColliderRead = true;
@@ -248,7 +285,7 @@ public class JiggleJobs {
 
         jobSimulate.gravity = gravity;
         jobSimulate.timeStamp = simulateTime;
-        handleSimulate = jobSimulate.ScheduleParallel(_memoryBus.treeCount, 1, JobHandle.CombineDependencies(handleBroadPhase, handleInputInterpolate));
+        handleSimulate = jobSimulate.Schedule(_memoryBus.treeCount, 1, JobHandle.CombineDependencies(handleBroadPhase, handleInputInterpolate));
         hasHandleSimulate = true;
         return handleSimulate;
     }

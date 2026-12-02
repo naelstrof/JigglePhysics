@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Profiling;
 
@@ -526,7 +527,15 @@ public static class JigglePhysics {
         #endif
         return jobs.GetOverlappingJigglePointsNoAlloc(bounds, pointCollections);
     }
-
+    
+    public static void ScheduleCustomJob<T>(T job) where T : struct, IJiggleCustomJob {
+#if UNITY_EDITOR
+        if (jobInProgress) {
+            Debug.LogError("Try to schedule custom jobs on the JiggleSimulateBegin event, so that you don't accidentally add the same job twice...");
+        }
+#endif
+        jobs.ScheduleCustomJob(job);
+    }
 }
 
 }
