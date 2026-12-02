@@ -4,18 +4,49 @@ using System.Diagnostics;
 using System.Reflection;
 using GatorDragonGames.JigglePhysics;
 using NUnit.Framework;
+using Unity.Collections;
 using Unity.Jobs;
+using Unity.Mathematics;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 public class JiggleSimulationTests {
     private const float FixedDeltaTime = 0.02f;
     private static readonly FieldInfo RigDataField = typeof(JiggleRig).GetField("jiggleRigData", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo PhysicsJobsField = typeof(JigglePhysics).GetField("jobs", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly MethodInfo InitializePhysicsMethod = typeof(JigglePhysics).GetMethod("Initialize", BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly MethodInfo GetJiggleJobsMethod = typeof(JigglePhysics).GetMethod("GetJiggleJobs", BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly FieldInfo JiggleRigSegmentField = typeof(JiggleRig).GetField("segment", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo JiggleSegmentPointIndicesField = typeof(JiggleTreeSegment).GetField("pointIndices", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly MethodInfo JiggleRigLateUpdate = typeof(JiggleRig).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo CustomJobsField = typeof(JiggleJobs).GetField("customJobs", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo CustomJobPoolsField = typeof(JiggleJobs).GetField("customJobPools", BindingFlags.Instance | BindingFlags.NonPublic);
 
     private readonly List<GameObject> gameObjects = new();
     private readonly List<JiggleRig> rigs = new();
     private double simulationTime;
+
+    private struct RecordingCustomJob : IJiggleCustomJob {
+        public NativeArray<int> output;
+        public int value;
+
+        public void Setup(NativeArray<JiggleTreeJobData> trees) { }
+
+        public void Execute(int index) {
+            output[index] = output[index] * 10 + value;
+        }
+    }
+
+    private struct AlternateRecordingCustomJob : IJiggleCustomJob {
+        public NativeArray<int> output;
+        public int value;
+
+        public void Setup(NativeArray<JiggleTreeJobData> trees) { }
+
+        public void Execute(int index) {
+            output[index] = output[index] * 10 + value;
+        }
+    }
 
     [SetUp]
     public void SetUp() {
@@ -88,6 +119,173 @@ public class JiggleSimulationTests {
     }
 
     [Test]
+    public void ManualAndAnimatedParameterUpdatesReachMergedTreeWithoutResettingMotion() {
+        var root = CreateParameterTestTransform("parameter-root");
+        var parentBone = CreateParameterTestTransform("parameter-parent-bone");
+        parentBone.SetParent(root, false);
+        parentBone.localPosition = Vector3.up;
+        var childRoot = CreateParameterTestTransform("parameter-child-root");
+        childRoot.SetParent(parentBone, false);
+        childRoot.localPosition = Vector3.up;
+        var childBone = CreateParameterTestTransform("parameter-child-bone");
+        childBone.SetParent(childRoot, false);
+        childBone.localPosition = Vector3.up;
+
+        var parentRig = CreateParameterTestRig(root, true);
+        var childRig = CreateParameterTestRig(childRoot);
+        var jobs = (JiggleJobs)GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble, Time.fixedDeltaTime });
+        var parentSegment = (JiggleTreeSegment)JiggleRigSegmentField.GetValue(parentRig);
+        var tree = parentSegment.jiggleTree;
+
+        var rootPointIndex = GetPointIndex(tree, root);
+        var rootVirtualPointIndex = GetVirtualPointIndex(tree, root);
+        var parentPointIndex = GetPointIndex(tree, parentBone);
+        var childRootPointIndex = GetPointIndex(tree, childRoot);
+        var childPointIndex = GetPointIndex(tree, childBone);
+        var childVirtualPointIndex = GetVirtualPointIndex(tree, childBone);
+        var parentPointIndices = (List<int>)JiggleSegmentPointIndicesField.GetValue(parentSegment);
+        var childSegment = (JiggleTreeSegment)JiggleRigSegmentField.GetValue(childRig);
+        var childPointIndices = (List<int>)JiggleSegmentPointIndicesField.GetValue(childSegment);
+        Assert.Contains(parentPointIndex, parentPointIndices);
+        Assert.Contains(childPointIndex, childPointIndices);
+        Assert.Contains(childVirtualPointIndex, childPointIndices,
+            "Virtual tips must be assigned to the segment responsible for their bone.");
+
+        var parentPoint = tree.GetPointVerlet(parentPointIndex);
+        parentPoint.position = new float3(12f, 13f, 14f);
+        parentPoint.lastPosition = new float3(15f, 16f, 17f);
+        tree.SetPointVerletImmediate(parentPointIndex, parentPoint);
+
+        var parentParameters = parentRig.GetInputParameters();
+        parentParameters.stiffness = new JiggleTreeCurvedFloat(1f) {
+            curveEnabled = true,
+            curve = AnimationCurve.Linear(0f, 0f, 1f, 1f),
+        };
+        parentRig.SetInputParameters(parentParameters);
+        parentRig.UpdateParameters();
+
+        var childParameters = childRig.GetInputParameters();
+        childParameters.stiffness = new JiggleTreeCurvedFloat(0.25f);
+        childRig.SetInputParameters(childParameters);
+        childRig.HasAnimatedParameters = true;
+        JiggleRigLateUpdate.Invoke(childRig, null);
+
+        jobs.Simulate(Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedTimeAsDouble + Time.fixedDeltaTime, 1);
+
+        var rootPoint = tree.GetPoint(rootPointIndex);
+        Assert.AreEqual(1f, rootPoint.parameters.angleElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(1f, rootPoint.parameters.lengthElasticity, "The excluded root must keep its length elasticity override.");
+        Assert.AreEqual(1f, rootPoint.parameters.rootElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(0f, rootPoint.parameters.elasticitySoften, "The excluded root must keep its soften override.");
+        Assert.AreEqual(0f, tree.GetPoint(rootVirtualPointIndex).parameters.angleElasticity, 0.0001f,
+            "The virtual point sharing the excluded root bone must keep its curve-derived parameters.");
+        Assert.AreEqual(1f / 9f, tree.GetPoint(parentPointIndex).parameters.angleElasticity, 0.0001f,
+            "The parent rig's curve should use the point's normalized distance from its own root.");
+        Assert.AreEqual(0.0625f, tree.GetPoint(childRootPointIndex).parameters.angleElasticity, 0.0001f,
+            "The nested rig root should use the child rig's parameters.");
+        Assert.AreEqual(0.0625f, tree.GetPoint(childPointIndex).parameters.angleElasticity, 0.0001f,
+            "The nested rig's parameters should continue through its descendants.");
+        Assert.AreEqual(new float3(12f, 13f, 14f), tree.GetPoint(parentPointIndex).verlet.position);
+        Assert.AreEqual(new float3(15f, 16f, 17f), tree.GetPoint(parentPointIndex).verlet.lastPosition);
+
+        childRig.OnRemove();
+        childRig.gameObject.SetActive(false);
+        childParameters.stiffness = new JiggleTreeCurvedFloat(0f);
+        childRig.SetInputParameters(childParameters);
+        childRig.UpdateParameters();
+        GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedDeltaTime });
+
+        Assert.AreEqual(1f, tree.GetPoint(childPointIndex).parameters.angleElasticity, 0.0001f,
+            "A disabled nested rig should no longer override its parent's parameters.");
+        Assert.AreEqual(0, childPointIndices.Count, "Removed segments must not retain point indices from the old tree.");
+        Assert.Contains(childPointIndex, parentPointIndices,
+            "The regenerated parent tree must claim points from the removed nested segment.");
+        Assert.Contains(GetVirtualPointIndex(tree, childBone), parentPointIndices,
+            "The regenerated parent tree must claim virtual points from the removed nested segment.");
+    }
+
+    [Test]
+    public void CustomJobEntriesAreReusedWithUpdatedValuesAndPreserveOrdering() {
+        using var output = new NativeArray<int>(1024, Allocator.TempJob);
+        CreateRig(Vector3.zero);
+
+        var outputWriter = output;
+        void ScheduleCustomJobA() {
+            outputWriter[0] = 0;
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 1 });
+            JigglePhysics.ScheduleCustomJob(new AlternateRecordingCustomJob { output = output, value = 2 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 3 });
+        }
+        JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobA;
+        AdvanceSteps(3);
+
+        JigglePhysics.JiggleSimulateBegin -= ScheduleCustomJobA;
+
+        Assert.That(output[0], Is.EqualTo(123));
+
+        void ScheduleCustomJobB() {
+            outputWriter[0] = 0;
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 4 });
+            JigglePhysics.ScheduleCustomJob(new AlternateRecordingCustomJob { output = output, value = 5 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 6 });
+        }
+        JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobB;
+        AdvanceSteps(1);
+        JigglePhysics.JiggleSimulateBegin -= ScheduleCustomJobB;
+
+        Assert.That(output[0], Is.EqualTo(456));
+    }
+
+    [Test]
+    public void DisposingJobsClearsQueuedEntriesAndPools() {
+        using var output = new NativeArray<int>(1024, Allocator.TempJob);
+        CreateRig(Vector3.zero);
+        void ScheduleCustomJobA() {
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 1 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 1 });
+        }
+        JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobA;
+        AdvanceSteps(3);
+        JigglePhysics.JiggleSimulateBegin -= ScheduleCustomJobA;
+        
+
+        var jobs = (JiggleJobs)PhysicsJobsField.GetValue(null);
+
+        void ScheduleCustomJobB() {
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 2 });
+        }
+        JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobB;
+        AdvanceSteps(1);
+        JigglePhysics.JiggleSimulateBegin -= ScheduleCustomJobB;
+
+        JigglePhysics.Dispose();
+
+        Assert.That(((System.Collections.ICollection)CustomJobsField.GetValue(jobs)).Count, Is.EqualTo(0));
+        Assert.That(((System.Collections.ICollection)CustomJobPoolsField.GetValue(jobs)).Count, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void WarmingUpCustomJobEnqueueAvoidsManagedAllocations() {
+        const int pooledEntryCount = 16;
+        using var output = new NativeArray<int>(1024, Allocator.TempJob);
+        CreateRig(Vector3.zero);
+        
+        void ScheduleCustomJob() {
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 0 });
+        }
+        JigglePhysics.JiggleSimulateBegin += ScheduleCustomJob;
+        AdvanceSteps(3);
+
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        AdvanceSteps(pooledEntryCount);
+        JigglePhysics.JiggleSimulateBegin -= ScheduleCustomJob;
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        Assert.That(allocatedBytes, Is.EqualTo(0));
+        AdvanceSteps(1);
+    }
+
+    [Test]
     public void FixedWorkloadReportsSimulationTimingWithoutHardwareThreshold() {
         const int rigCount = 128;
         const int boneCount = 64;
@@ -143,6 +341,46 @@ public class JiggleSimulationTests {
         rigObject.SetActive(true);
         rigs.Add(rig);
         return rig;
+    }
+
+    private Transform CreateParameterTestTransform(string name) {
+        var gameObject = new GameObject(name);
+        gameObjects.Add(gameObject);
+        return gameObject.transform;
+    }
+
+    private JiggleRig CreateParameterTestRig(Transform rootBone, bool excludeRoot = false) {
+        var rigHost = CreateParameterTestTransform("parameter-rig-host");
+        rigHost.gameObject.SetActive(false);
+        var rig = rigHost.gameObject.AddComponent<JiggleRig>();
+        var rigData = JiggleRigData.Default();
+        rigData.rootBone = rootBone;
+        rigData.excludeRoot = excludeRoot;
+        rigData.OnValidate();
+        RigDataField.SetValue(rig, rigData);
+        rigHost.gameObject.SetActive(true);
+        rigs.Add(rig);
+        return rig;
+    }
+
+    private static int GetPointIndex(JiggleTree tree, Transform bone) {
+        for (int i = 0; i < tree.bones.Length; i++) {
+            if (tree.bones[i] == bone && tree.GetPoint(i).hasTransform) {
+                return i;
+            }
+        }
+        Assert.Fail($"No simulated point found for bone {bone.name}.");
+        return -1;
+    }
+
+    private static int GetVirtualPointIndex(JiggleTree tree, Transform bone) {
+        for (int i = 0; i < tree.bones.Length; i++) {
+            if (tree.bones[i] == bone && !tree.GetPoint(i).hasTransform) {
+                return i;
+            }
+        }
+        Assert.Fail($"No virtual point found for bone {bone.name}.");
+        return -1;
     }
 
     private Transform CreateColliderTransform(JiggleCollider.JiggleColliderType type, Vector3 rigPosition) {

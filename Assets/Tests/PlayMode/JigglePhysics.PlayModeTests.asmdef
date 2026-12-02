@@ -3,7 +3,8 @@
     "rootNamespace": "",
     "references": [
         "com.gator-dragon-games.jigglephysics",
-        "Unity.Mathematics"
+        "Unity.Mathematics",
+        "Unity.Collections"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
