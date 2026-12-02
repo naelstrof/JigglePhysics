@@ -167,7 +167,12 @@ public class JiggleSimulationTests {
         var childParameters = childRig.GetInputParameters();
         childParameters.stiffness = new JiggleTreeCurvedFloat(0.25f);
         childRig.SetInputParameters(childParameters);
+        var childRootAngleElasticityBeforeAnimatedUpdate = tree.GetPoint(childRootPointIndex).parameters.angleElasticity;
+        JiggleRigLateUpdate.Invoke(childRig, null);
+        Assert.AreEqual(childRootAngleElasticityBeforeAnimatedUpdate, tree.GetPoint(childRootPointIndex).parameters.angleElasticity, 0.0001f,
+            "A nested rig with animated parameters disabled should not update its segment in LateUpdate.");
         childRig.HasAnimatedParameters = true;
+        JiggleRigLateUpdate.Invoke(childRig, null);
 
         var capturedRootPoint = default(JigglePoint);
         var capturedRootVirtualPoint = default(JigglePoint);
