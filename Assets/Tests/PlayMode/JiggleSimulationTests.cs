@@ -133,7 +133,7 @@ public class JiggleSimulationTests {
 
         var parentRig = CreateParameterTestRig(root, true);
         var childRig = CreateParameterTestRig(childRoot);
-        var jobs = (JiggleJobs)GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble, Time.fixedDeltaTime });
+        AdvanceSteps(3);
         var parentSegment = (JiggleTreeSegment)JiggleRigSegmentField.GetValue(parentRig);
         var tree = parentSegment.jiggleTree;
 
@@ -154,7 +154,7 @@ public class JiggleSimulationTests {
         var parentPoint = tree.GetPointVerlet(parentPointIndex);
         parentPoint.position = new float3(12f, 13f, 14f);
         parentPoint.lastPosition = new float3(15f, 16f, 17f);
-        tree.SetPointVerletImmediate(parentPointIndex, parentPoint);
+        tree.SetPointVerletSafe(parentPointIndex, parentPoint);
 
         var parentParameters = parentRig.GetInputParameters();
         parentParameters.stiffness = new JiggleTreeCurvedFloat(1f) {
@@ -168,32 +168,51 @@ public class JiggleSimulationTests {
         childParameters.stiffness = new JiggleTreeCurvedFloat(0.25f);
         childRig.SetInputParameters(childParameters);
         childRig.HasAnimatedParameters = true;
-        JiggleRigLateUpdate.Invoke(childRig, null);
 
-        jobs.Simulate(Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedTimeAsDouble + Time.fixedDeltaTime, 1);
+        var capturedRootPoint = default(JigglePoint);
+        var capturedRootVirtualPoint = default(JigglePoint);
+        var capturedParentPoint = default(JigglePoint);
+        var capturedChildRootPoint = default(JigglePoint);
+        var capturedChildPoint = default(JigglePoint);
+        var capturedParameters = false;
+        void CaptureParametersBeforeSimulate() {
+            capturedRootPoint = tree.GetPoint(rootPointIndex);
+            capturedRootVirtualPoint = tree.GetPoint(rootVirtualPointIndex);
+            capturedParentPoint = tree.GetPoint(parentPointIndex);
+            capturedChildRootPoint = tree.GetPoint(childRootPointIndex);
+            capturedChildPoint = tree.GetPoint(childPointIndex);
+            capturedParameters = true;
+        }
 
-        var rootPoint = tree.GetPoint(rootPointIndex);
-        Assert.AreEqual(1f, rootPoint.parameters.angleElasticity, "The excluded root must keep its root elasticity override.");
-        Assert.AreEqual(1f, rootPoint.parameters.lengthElasticity, "The excluded root must keep its length elasticity override.");
-        Assert.AreEqual(1f, rootPoint.parameters.rootElasticity, "The excluded root must keep its root elasticity override.");
-        Assert.AreEqual(0f, rootPoint.parameters.elasticitySoften, "The excluded root must keep its soften override.");
-        Assert.AreEqual(0f, tree.GetPoint(rootVirtualPointIndex).parameters.angleElasticity, 0.0001f,
+        JigglePhysics.JiggleSimulateBegin += CaptureParametersBeforeSimulate;
+        try {
+            AdvanceSteps(1);
+        } finally {
+            JigglePhysics.JiggleSimulateBegin -= CaptureParametersBeforeSimulate;
+        }
+
+        Assert.IsTrue(capturedParameters, "The simulation-begin callback should capture updated parameters.");
+        Assert.AreEqual(1f, capturedRootPoint.parameters.angleElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(1f, capturedRootPoint.parameters.lengthElasticity, "The excluded root must keep its length elasticity override.");
+        Assert.AreEqual(1f, capturedRootPoint.parameters.rootElasticity, "The excluded root must keep its root elasticity override.");
+        Assert.AreEqual(0f, capturedRootPoint.parameters.elasticitySoften, "The excluded root must keep its soften override.");
+        Assert.AreEqual(0f, capturedRootVirtualPoint.parameters.angleElasticity, 0.0001f,
             "The virtual point sharing the excluded root bone must keep its curve-derived parameters.");
-        Assert.AreEqual(1f / 9f, tree.GetPoint(parentPointIndex).parameters.angleElasticity, 0.0001f,
+        Assert.AreEqual(1f / 9f, capturedParentPoint.parameters.angleElasticity, 0.0001f,
             "The parent rig's curve should use the point's normalized distance from its own root.");
-        Assert.AreEqual(0.0625f, tree.GetPoint(childRootPointIndex).parameters.angleElasticity, 0.0001f,
+        Assert.AreEqual(0.0625f, capturedChildRootPoint.parameters.angleElasticity, 0.0001f,
             "The nested rig root should use the child rig's parameters.");
-        Assert.AreEqual(0.0625f, tree.GetPoint(childPointIndex).parameters.angleElasticity, 0.0001f,
+        Assert.AreEqual(0.0625f, capturedChildPoint.parameters.angleElasticity, 0.0001f,
             "The nested rig's parameters should continue through its descendants.");
-        Assert.AreEqual(new float3(12f, 13f, 14f), tree.GetPoint(parentPointIndex).verlet.position);
-        Assert.AreEqual(new float3(15f, 16f, 17f), tree.GetPoint(parentPointIndex).verlet.lastPosition);
+        Assert.AreEqual(new float3(12f, 13f, 14f), capturedParentPoint.verlet.position);
+        Assert.AreEqual(new float3(15f, 16f, 17f), capturedParentPoint.verlet.lastPosition);
 
         childRig.OnRemove();
         childRig.gameObject.SetActive(false);
         childParameters.stiffness = new JiggleTreeCurvedFloat(0f);
         childRig.SetInputParameters(childParameters);
         childRig.UpdateParameters();
-        GetJiggleJobsMethod.Invoke(null, new object[] { Time.fixedTimeAsDouble + Time.fixedDeltaTime, Time.fixedDeltaTime });
+        AdvanceSteps(1);
 
         Assert.AreEqual(1f, tree.GetPoint(childPointIndex).parameters.angleElasticity, 0.0001f,
             "A disabled nested rig should no longer override its parent's parameters.");
