@@ -4,6 +4,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace GatorDragonGames.JigglePhysics {
 
@@ -100,11 +101,12 @@ public struct JiggleJobApplySimulation : IJobParallelFor {
 
     public void Execute(int index) {
         var tree = jiggleTrees[index];
-        #if UNITY_EDITOR
+#if UNITY_EDITOR
         if (!Validate(tree)) {
             return;
         }
-        #endif
+#endif
+        tree.Sanitize();
         ApplyPose(ref tree);
     }
 }
