@@ -229,6 +229,29 @@ public class JiggleSimulationTests {
     }
 
     [Test]
+    public void EnsureTransformIdsAreCorrect() {
+        var root = CreateRig(Vector3.zero);
+        var cachedData = root.GetJiggleRigData().transformCachedData;
+        AdvanceSteps(3);
+#if UNITY_6000_4_OR_NEWER
+        var transformIds = new List<EntityId>(Array.ConvertAll(cachedData, x => x.bone.GetEntityId()));
+        HashSet<EntityId> traversedIds = new();
+#else
+        var transformIds = new List<int>(Array.ConvertAll(cachedData, x => x.bone.GetInstanceID()));
+        HashSet<int> traversedIds = new();
+#endif
+        for (int i = 0; i < root.GetPointCount(); i++) {
+            var point = root.GetPoint(i);
+            if (!point.hasTransform) {
+                continue;
+            }
+            var transformId = point.transformId;
+            Assert.Contains(transformId, transformIds, $"Transform ID {transformId} for point {i} is not in the cached transform data.");
+            Assert.IsTrue(traversedIds.Add(transformId), $"Transform ID {transformId} for point {i} is duplicated in the cached transform data.");
+        }
+    }
+
+    [Test]
     public void CustomJobEntriesAreReusedWithUpdatedValuesAndPreserveOrdering() {
         using var output = new NativeArray<int>(1024, Allocator.TempJob);
         CreateRig(Vector3.zero);

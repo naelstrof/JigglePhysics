@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using Unity.Collections;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace GatorDragonGames.JigglePhysics {
 
@@ -30,6 +31,11 @@ public struct JigglePointParameters {
 
 [StructLayout(LayoutKind.Sequential)]
 public struct JigglePoint {
+#if UNITY_6000_4_OR_NEWER
+    public EntityId transformId;
+#else
+    public int transformId;
+#endif
     // Generated at runtime
     public JigglePointVerlet verlet;
     public float3 workingPosition;

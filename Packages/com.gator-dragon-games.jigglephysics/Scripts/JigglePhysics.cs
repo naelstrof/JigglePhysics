@@ -306,6 +306,11 @@ public static class JigglePhysics {
         }
         jiggleRig.rootBone.GetLocalPositionAndRotation(out var localPosition, out var localRotation);
         var point = new JigglePoint() { // Back projected virtual root
+#if UNITY_6000_4_OR_NEWER
+            transformId = jiggleRig.rootBone.GetEntityId(),
+#else
+            transformId = jiggleRig.rootBone.GetInstanceID(),
+#endif
             verlet = new JigglePointVerlet() {
                 position = backProjection,
                 lastPosition = backProjection,   
@@ -392,6 +397,11 @@ public static class JigglePhysics {
                     }
                     var tipPos = currentPosition + projDir;
                     var point = new JigglePoint() { // virtual projected tip
+#if UNITY_6000_4_OR_NEWER
+                        transformId = t.GetEntityId(),
+#else
+                        transformId = t.GetInstanceID(),
+#endif
                         verlet = new JigglePointVerlet() {
                             position = tipPos,
                             lastPosition = tipPos
@@ -420,6 +430,11 @@ public static class JigglePhysics {
                 currentLength += Vector3.Distance(lastPosition, t.position);
             }
             var otherPoint = new JigglePoint() { // Regular point
+#if UNITY_6000_4_OR_NEWER
+                transformId = t.GetEntityId(),
+#else
+                transformId = t.GetInstanceID(),
+#endif
                 verlet = new JigglePointVerlet() {
                     position = currentPosition,
                     lastPosition = currentPosition
@@ -445,6 +460,11 @@ public static class JigglePhysics {
             if (validChildrenCount == 0) {
                 transforms.Add(t);
                 var point = new JigglePoint() { // virtual projected tip
+#if UNITY_6000_4_OR_NEWER
+                    transformId = t.GetEntityId(),
+#else
+                    transformId = t.GetInstanceID(),
+#endif
                     verlet = new JigglePointVerlet() {
                         position = currentPosition + (currentPosition - lastPosition),
                         lastPosition = currentPosition + (currentPosition - lastPosition)
