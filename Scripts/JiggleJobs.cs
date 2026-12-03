@@ -49,6 +49,7 @@ public class JiggleJobs {
     private JiggleJobBulkTransformRead jobBulkTransformRead;
     private JiggleJobBulkTransformReset jobBulkTransformReset;
     private JiggleJobSimulate jobSimulate;
+    private JiggleJobApplySimulation jobApplySimulation;
     private JiggleJobBulkReadRoots jobBulkReadRoots;
     private JiggleJobInterpolation jobInterpolation;
     private JiggleJobBroadPhaseClear jobBroadPhaseClear;
@@ -141,6 +142,7 @@ public class JiggleJobs {
     public JiggleJobs(double fixedTime, float fixedDeltaTime) {
         _memoryBus = new JiggleMemoryBus();
         jobSimulate = new JiggleJobSimulate(_memoryBus, fixedDeltaTime);
+        jobApplySimulation = new JiggleJobApplySimulation(_memoryBus);
         jobBulkTransformRead = new JiggleJobBulkTransformRead(_memoryBus);
         jobBulkTransformReset = new JiggleJobBulkTransformReset(_memoryBus);
         jobBulkReadRoots = new JiggleJobBulkReadRoots(_memoryBus);
@@ -270,6 +272,7 @@ public class JiggleJobs {
             _memoryBus.CommitTrees();
             _memoryBus.CommitColliders();
             jobSimulate.UpdateArrays(_memoryBus);
+            jobApplySimulation.UpdateArrays(_memoryBus);
             jobBulkTransformRead.UpdateArrays(_memoryBus);
             jobBulkReadRoots.UpdateArrays(_memoryBus);
             jobInterpolation.UpdateArrays(_memoryBus);
@@ -296,6 +299,7 @@ public class JiggleJobs {
         _memoryBus.CommitColliders();
 
         jobSimulate.UpdateArrays(_memoryBus);
+        jobApplySimulation.UpdateArrays(_memoryBus);
         jobSimulate.timeIncrements = timeIncrements;
         jobBulkTransformReset.UpdateArrays(_memoryBus);
         jobBulkTransformRead.UpdateArrays(_memoryBus);
@@ -358,6 +362,9 @@ public class JiggleJobs {
             customJob.ReturnToPool();
         }
         customPostJobs.Clear();
+        
+        handleSimulate = jobApplySimulation.Schedule(_memoryBus.treeCount, 1, handleSimulate);
+        
         return handleSimulate;
     }
 
