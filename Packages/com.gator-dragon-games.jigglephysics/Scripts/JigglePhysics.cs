@@ -563,7 +563,7 @@ public static class JigglePhysics {
             Debug.LogError("Try to schedule custom jobs on the JiggleSimulateBegin event, so that you don't accidentally add the same job twice...");
         }
 #endif
-        jobs.ScheduleCustomPreJob(job);
+        jobs.ScheduleCustomPostJob(job);
     }
 }
 
