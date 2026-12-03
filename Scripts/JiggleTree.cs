@@ -48,7 +48,11 @@ public class JiggleTree : INativeDisposable {
     }
 
     public bool dirty { get; private set; }
+#if UNITY_6000_4_OR_NEWER
     public EntityId rootID { get; private set; }
+#else
+    public int rootID { get; private set; }
+#endif
 
     public void SetDirty() {
         if (dirty) {
