@@ -58,7 +58,7 @@ public class ClickBoom : MonoBehaviour {
         var ray = mainCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
         if (!Physics.Raycast(ray, out var hit)) return;
         var explosionCenter = hit.point;
-        JigglePhysics.ScheduleCustomJob(new ClickBoomJob() {
+        JigglePhysics.ScheduleCustomPreJob(new ClickBoomJob() {
             explosionCenter = (float3)explosionCenter,
             radius = radius,
             force = 1f
