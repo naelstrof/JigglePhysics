@@ -12,6 +12,9 @@ public class JiggleTreeSegment {
     private IJiggleParameterProvider jiggleProvider;
     private readonly List<int> pointIndices = new();
     private JiggleTree pointTree;
+    private JiggleRigData recoveredRigData;
+    private JiggleTransformCachedData[] recoveredCacheSource;
+    private bool hasRecoveredCache;
     public JiggleRigData jiggleRigData => jiggleProvider.GetJiggleRigData();
     internal bool ParametersDirty { get; private set; }
     internal JiggleTree ParameterTree => pointTree;
@@ -42,16 +45,32 @@ public class JiggleTreeSegment {
         pointIndices.Add(pointIndex);
     }
 
-    internal JiggleRigData GetParameterRigData() {
-        return jiggleProvider.GetJiggleRigData();
+    internal JiggleRigData GetParameterRigData(out JiggleTransformCachedData[] providerCache) {
+        var rigData = jiggleProvider.GetJiggleRigData();
+        providerCache = rigData.transformCachedData;
+        if (hasRecoveredCache) {
+            if (ReferenceEquals(providerCache, recoveredCacheSource)) {
+                rigData.CopyCacheLookupFrom(recoveredRigData);
+            } else {
+                hasRecoveredCache = false;
+                recoveredRigData = default;
+                recoveredCacheSource = null;
+            }
+        }
+        return rigData;
     }
 
-    public JiggleTransformCachedData GetCacheOrRebuild(Transform bone) {
-        var data = jiggleRigData.GetCacheOrRebuild(bone, out bool rebuilt);
-        if (rebuilt) {
-            SetDirty();
+    internal JiggleTransformCachedData GetCacheOrRebuild(ref JiggleRigData rigData, JiggleTransformCachedData[] providerCache, Transform bone) {
+        try {
+            return rigData.GetCache(bone);
+        } catch (Exception exception) when (exception is InvalidOperationException || exception is KeyNotFoundException || exception is NullReferenceException) {
+            rigData.BuildNormalizedDistanceFromRootList();
+            var cache = rigData.GetCache(bone);
+            recoveredRigData = rigData;
+            recoveredCacheSource = providerCache;
+            hasRecoveredCache = true;
+            return cache;
         }
-        return data;
     }
 
     public void SetParent(JiggleTreeSegment jiggleTree) {
