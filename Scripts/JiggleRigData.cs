@@ -221,8 +221,7 @@ public struct JiggleRigData {
         }
         return true;
     }
-    
-    private JiggleTransformCachedData GetCache(Transform t) {
+    public JiggleTransformCachedData GetCache(Transform t) {
 #if UNITY_EDITOR
         if (transformToCachedDataMap == null) {
             throw new InvalidOperationException("JiggleRigData: Cache lookup not initialized. Call RegenerateCacheLookup() first.");
@@ -234,17 +233,6 @@ public struct JiggleRigData {
 #else
         return transformToCachedDataMap[t];
 #endif
-    }
-    
-    public JiggleTransformCachedData GetCacheOrRebuild(Transform bone, out bool rebuilt) {
-        try {
-            rebuilt = false;
-            return GetCache(bone);
-        } catch (Exception exception) when (exception is InvalidOperationException || exception is KeyNotFoundException || exception is NullReferenceException) {
-            BuildNormalizedDistanceFromRootList();
-            rebuilt = true;
-            return GetCache(bone);
-        }
     }
 
     internal void CopyCacheLookupFrom(JiggleRigData source) {
