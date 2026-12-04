@@ -119,6 +119,15 @@ public class JiggleSimulationTests {
     }
 
     [Test]
+    public void AddingBoneDuringConstructionDoesntCauseException() {
+        var rig = CreateRig(Vector3.zero);
+        var parent = rig.GetJiggleRigData().rootBone.GetChild(0);
+        var gameObject = new GameObject("New Bone");
+        gameObject.transform.SetParent(parent);
+        AdvanceSteps(5);
+    }
+
+    [Test]
     public void ManualAndAnimatedParameterUpdatesReachMergedTreeWithoutResettingMotion() {
         var root = CreateParameterTestTransform("parameter-root");
         var parentBone = CreateParameterTestTransform("parameter-parent-bone");
