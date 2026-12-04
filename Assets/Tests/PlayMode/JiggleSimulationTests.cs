@@ -19,8 +19,7 @@ public class JiggleSimulationTests {
     private static readonly FieldInfo JiggleRigSegmentField = typeof(JiggleRig).GetField("segment", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo JiggleSegmentPointIndicesField = typeof(JiggleTreeSegment).GetField("pointIndices", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly MethodInfo JiggleRigLateUpdate = typeof(JiggleRig).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo CustomPreJobsField = typeof(JiggleJobs).GetField("customPreJobs", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo CustomPostJobsField = typeof(JiggleJobs).GetField("customPostJobs", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo CustomJobsField = typeof(JiggleJobs).GetField("customJobs", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo CustomJobPoolsField = typeof(JiggleJobs).GetField("customJobPools", BindingFlags.Instance | BindingFlags.NonPublic);
 
     private readonly List<GameObject> gameObjects = new();
@@ -260,9 +259,9 @@ public class JiggleSimulationTests {
         var outputWriter = output;
         void ScheduleCustomJobA() {
             outputWriter[0] = 0;
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 1 });
-            JigglePhysics.ScheduleCustomPreJob(new AlternateRecordingCustomJob { output = output, value = 2 });
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 3 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 1 });
+            JigglePhysics.ScheduleCustomJob(new AlternateRecordingCustomJob { output = output, value = 2 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 3 });
         }
         JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobA;
         AdvanceSteps(3);
@@ -273,9 +272,9 @@ public class JiggleSimulationTests {
 
         void ScheduleCustomJobB() {
             outputWriter[0] = 0;
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 4 });
-            JigglePhysics.ScheduleCustomPreJob(new AlternateRecordingCustomJob { output = output, value = 5 });
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 6 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 4 });
+            JigglePhysics.ScheduleCustomJob(new AlternateRecordingCustomJob { output = output, value = 5 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 6 });
         }
         JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobB;
         AdvanceSteps(1);
@@ -289,8 +288,8 @@ public class JiggleSimulationTests {
         using var output = new NativeArray<int>(1024, Allocator.TempJob);
         CreateRig(Vector3.zero);
         void ScheduleCustomJobA() {
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 1 });
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 1 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 1 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 1 });
         }
         JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobA;
         AdvanceSteps(3);
@@ -300,7 +299,7 @@ public class JiggleSimulationTests {
         var jobs = (JiggleJobs)PhysicsJobsField.GetValue(null);
 
         void ScheduleCustomJobB() {
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 2 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 2 });
         }
         JigglePhysics.JiggleSimulateBegin += ScheduleCustomJobB;
         AdvanceSteps(1);
@@ -308,7 +307,7 @@ public class JiggleSimulationTests {
 
         JigglePhysics.Dispose();
 
-        Assert.That(((System.Collections.ICollection)CustomPreJobsField.GetValue(jobs)).Count, Is.EqualTo(0));
+        Assert.That(((System.Collections.ICollection)CustomJobsField.GetValue(jobs)).Count, Is.EqualTo(0));
         Assert.That(((System.Collections.ICollection)CustomJobPoolsField.GetValue(jobs)).Count, Is.EqualTo(0));
     }
 
@@ -319,7 +318,7 @@ public class JiggleSimulationTests {
         CreateRig(Vector3.zero);
         
         void ScheduleCustomJob() {
-            JigglePhysics.ScheduleCustomPreJob(new RecordingCustomJob { output = output, value = 0 });
+            JigglePhysics.ScheduleCustomJob(new RecordingCustomJob { output = output, value = 0 });
         }
         JigglePhysics.JiggleSimulateBegin += ScheduleCustomJob;
         AdvanceSteps(3);

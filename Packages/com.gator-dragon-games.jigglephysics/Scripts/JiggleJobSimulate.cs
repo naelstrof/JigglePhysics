@@ -13,10 +13,13 @@ public struct JiggleJobSimulate : IJobParallelFor {
     public double timeStamp;
     public float3 gravity;
     public int timeIncrements;
+    
+    public int sceneColliderCount;
 
     [ReadOnly] [NativeDisableParallelForRestriction]
     public NativeArray<JiggleTransform> inputPoses;
 
+    [NativeDisableParallelForRestriction] public NativeArray<PoseData> outputPoses;
     [ReadOnly,NativeDisableParallelForRestriction] public NativeArray<JiggleCollider> personalColliders;
     [ReadOnly,NativeDisableParallelForRestriction] public NativeArray<JiggleCollider> sceneColliders;
     
@@ -30,12 +33,14 @@ public struct JiggleJobSimulate : IJobParallelFor {
     public JiggleJobSimulate(JiggleMemoryBus bus, float fixedDeltaTime) {
         inputPoses = bus.simulateInputPoses;
         jiggleTrees = bus.jiggleTreeStructs;
+        outputPoses = bus.simulationOutputPoseData;
         personalColliders = bus.personalColliders;
         sceneColliders = bus.sceneColliders;
         timeStamp = Time.timeAsDouble;
         broadPhaseMap = bus.broadPhaseMap;
         globalCell = bus.globalCell;
         gravity = Physics.gravity;
+        sceneColliderCount = 0;
         deltaTimeSquared = fixedDeltaTime * fixedDeltaTime;
         timeIncrements = 1;
     }
@@ -43,8 +48,10 @@ public struct JiggleJobSimulate : IJobParallelFor {
     public void UpdateArrays(JiggleMemoryBus bus) {
         inputPoses = bus.simulateInputPoses;
         jiggleTrees = bus.jiggleTreeStructs;
+        outputPoses = bus.simulationOutputPoseData;
         personalColliders = bus.personalColliders;
         sceneColliders = bus.sceneColliders;
+        sceneColliderCount = bus.sceneColliderCount;
         broadPhaseMap = bus.broadPhaseMap;
         globalCell = bus.globalCell;
     }
@@ -365,6 +372,14 @@ public struct JiggleJobSimulate : IJobParallelFor {
         point->workingPosition += collisionDepenetration;
     }
 
+    private unsafe bool ContainsIndex(int* array, int arrayCount, int index) {
+        for (int i = 0; i < arrayCount; i++) {
+            if (array[i] == index) {
+                return true;
+            }
+        }
+        return false;
+    }
     private unsafe void Constrain(ref JiggleTreeJobData tree) {
         for (int i = 0; i < tree.pointCount; i++) {
             var point = tree.points+i;
@@ -565,17 +580,74 @@ public struct JiggleJobSimulate : IJobParallelFor {
         tree.bounds.Expand(maxRadius);
     }
 
-    private bool Validate(ref JiggleTreeJobData tree) {
+    private unsafe void ApplyPose(ref JiggleTreeJobData tree) {
+        var rootPoint = tree.points[1];
+        var rootSimulationPosition = rootPoint.verlet.position;
+        var rootPose = rootPoint.pose;
+        var rootParameterElasticity = 1f-(1f-rootPoint.parameters.rootElasticity) * rootPoint.parameters.airDrag;
+        
+        for (int i = 0; i < tree.pointCount; i++) {
+            var point = tree.points+i;
+            if (point->childrenCount <= 0) {
+                continue;
+            }
+
+            var child = tree.points[point->childrenIndices[0]];
+
+            var local_pose = point->pose;
+            var local_child_pose = child.pose;
+            var local_child_working_position = child.workingPosition;
+            var local_working_position = point->workingPosition;
+
+            if (point->parentIndex == -1) {
+                continue;
+            }
+
+            float3 cachedAnimatedVector = new float3(0f);
+            float3 simulatedVector = cachedAnimatedVector;
+
+            if (point->childrenCount <= 1) {
+                cachedAnimatedVector = math.normalizesafe(local_child_pose - local_pose, new float3(0,0,1));
+                simulatedVector = math.normalizesafe(local_child_working_position - local_working_position, new float3(0,0,1));
+            } else {
+                var cachedAnimatedVectorSum = new float3(0f);
+                var simulatedVectorSum = cachedAnimatedVectorSum;
+                for (var j = 0; j < point->childrenCount; j++) {
+                    var child_also = tree.points[point->childrenIndices[j]];
+                    var local_child_pose_also = child_also.pose;
+                    var local_child_working_position_also = child_also.workingPosition;
+                    cachedAnimatedVectorSum += math.normalizesafe(local_child_pose_also - local_pose, new float3(0,0,1));
+                    simulatedVectorSum +=
+                        math.normalizesafe(local_child_working_position_also - local_working_position, new float3(0,0,1));
+                }
+
+                cachedAnimatedVector = math.normalizesafe(cachedAnimatedVectorSum * (1f / point->childrenCount), new float3(0,0,1));
+                simulatedVector = math.normalizesafe(simulatedVectorSum * (1f / point->childrenCount), new float3(0,0,1));
+            }
+
+            var inputPose = tree.GetInputPose(inputPoses, i);
+            var transform = new JiggleTransform() {
+                isVirtual = !point->hasTransform,
+                position = point->workingPosition,
+                rotation = math.mul(FromToRotationFromNormalizedVectors(cachedAnimatedVector, simulatedVector), inputPose.rotation),
+                blend = point->parameters.blend,
+            };
+            tree.WriteOutputPose(outputPoses, i, transform, rootSimulationPosition - rootPose, rootSimulationPosition, rootParameterElasticity);
+        }
+    }
+
+    private bool Validate(JiggleTreeJobData tree) {
         if (!tree.GetIsValid(out string failReason)) {
             throw new InvalidOperationException(failReason);
         }
+
         return true;
     }
 
     public void Execute(int index) {
         var tree = jiggleTrees[index];
         #if UNITY_EDITOR
-        if (!Validate(ref tree)) {
+        if (!Validate(tree)) {
             return;
         }
         #endif
@@ -583,6 +655,7 @@ public struct JiggleJobSimulate : IJobParallelFor {
         VerletIntegrate(ref tree);
         Constrain(ref tree);
         FinishStep(ref tree);
+        ApplyPose(ref tree);
         tree.Sanitize();
         jiggleTrees[index] = tree;
     }

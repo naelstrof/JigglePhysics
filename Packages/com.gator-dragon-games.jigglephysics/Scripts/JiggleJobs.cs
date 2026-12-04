@@ -49,7 +49,6 @@ public class JiggleJobs {
     private JiggleJobBulkTransformRead jobBulkTransformRead;
     private JiggleJobBulkTransformReset jobBulkTransformReset;
     private JiggleJobSimulate jobSimulate;
-    private JiggleJobApplySimulation jobApplySimulation;
     private JiggleJobBulkReadRoots jobBulkReadRoots;
     private JiggleJobInterpolation jobInterpolation;
     private JiggleJobBroadPhaseClear jobBroadPhaseClear;
@@ -99,11 +98,10 @@ public class JiggleJobs {
         }
     }
 
-    private readonly List<ICustomJobEntry> customPreJobs = new();
+    private readonly List<ICustomJobEntry> customJobs = new();
     private readonly Dictionary<Type, Stack<ICustomJobEntry>> customJobPools = new();
-    private readonly List<ICustomJobEntry> customPostJobs = new();
 
-    public void ScheduleCustomPreJob<T>(T job)
+    public void ScheduleCustomJob<T>(T job)
         where T : struct, IJiggleCustomJob {
         var jobType = typeof(T);
         if (!customJobPools.TryGetValue(jobType, out var pool)) {
@@ -118,31 +116,12 @@ public class JiggleJobs {
             entry = new CustomJobEntry<T>(pool);
         }
         entry.Set(job);
-        customPreJobs.Add(entry);
-    }
-    
-    public void ScheduleCustomPostJob<T>(T job)
-        where T : struct, IJiggleCustomJob {
-        var jobType = typeof(T);
-        if (!customJobPools.TryGetValue(jobType, out var pool)) {
-            pool = new Stack<ICustomJobEntry>();
-            customJobPools.Add(jobType, pool);
-        }
-
-        CustomJobEntry<T> entry;
-        if (pool.Count > 0) {
-            entry = (CustomJobEntry<T>)pool.Pop();
-        } else {
-            entry = new CustomJobEntry<T>(pool);
-        }
-        entry.Set(job);
-        customPostJobs.Add(entry);
+        customJobs.Add(entry);
     }
 
     public JiggleJobs(double fixedTime, float fixedDeltaTime) {
         _memoryBus = new JiggleMemoryBus();
         jobSimulate = new JiggleJobSimulate(_memoryBus, fixedDeltaTime);
-        jobApplySimulation = new JiggleJobApplySimulation(_memoryBus);
         jobBulkTransformRead = new JiggleJobBulkTransformRead(_memoryBus);
         jobBulkTransformReset = new JiggleJobBulkTransformReset(_memoryBus);
         jobBulkReadRoots = new JiggleJobBulkReadRoots(_memoryBus);
@@ -185,14 +164,10 @@ public class JiggleJobs {
         if (hasHandleInputInterpolate) handleInputInterpolate.Complete();
         _memoryBus.Dispose();
         Free();
-        foreach (var customJob in customPreJobs) {
+        foreach (var customJob in customJobs) {
             customJob.Clear();
         }
-        foreach (var customJob in customPostJobs) {
-            customJob.Clear();
-        }
-        customPreJobs.Clear();
-        customPostJobs.Clear();
+        customJobs.Clear();
         foreach (var pool in customJobPools.Values) {
             pool.Clear();
         }
@@ -272,7 +247,6 @@ public class JiggleJobs {
             _memoryBus.CommitTrees();
             _memoryBus.CommitColliders();
             jobSimulate.UpdateArrays(_memoryBus);
-            jobApplySimulation.UpdateArrays(_memoryBus);
             jobBulkTransformRead.UpdateArrays(_memoryBus);
             jobBulkReadRoots.UpdateArrays(_memoryBus);
             jobInterpolation.UpdateArrays(_memoryBus);
@@ -299,7 +273,6 @@ public class JiggleJobs {
         _memoryBus.CommitColliders();
 
         jobSimulate.UpdateArrays(_memoryBus);
-        jobApplySimulation.UpdateArrays(_memoryBus);
         jobSimulate.timeIncrements = timeIncrements;
         jobBulkTransformReset.UpdateArrays(_memoryBus);
         jobBulkTransformRead.UpdateArrays(_memoryBus);
@@ -316,13 +289,13 @@ public class JiggleJobs {
         }
 
         var treeLength = trees.Length;
-        foreach(var customJob in customPreJobs) {
+        foreach(var customJob in customJobs) {
             handle = customJob.Schedule(trees, treeLength, 32, handle);
         }
-        foreach (var customJob in customPreJobs) {
+        foreach (var customJob in customJobs) {
             customJob.ReturnToPool();
         }
-        customPreJobs.Clear();
+        customJobs.Clear();
 
         handlePersonalColliderRead = jobBulkPersonalColliderTransformRead.ScheduleReadOnly( _memoryBus.GetPersonalColliderTransformAccessArray(), 128, handle);
         handleSceneColliderRead = jobBulkSceneColliderTransformRead.ScheduleReadOnly(_memoryBus.GetSceneColliderTransformAccessArray(), 128, handle);
@@ -354,17 +327,6 @@ public class JiggleJobs {
         jobSimulate.timeStamp = simulateTime;
         handleSimulate = jobSimulate.Schedule(_memoryBus.treeCount, 1, JobHandle.CombineDependencies(handleBroadPhase, handleInputInterpolate));
         hasHandleSimulate = true;
-        
-        foreach(var customJob in customPostJobs) {
-            handleSimulate = customJob.Schedule(trees, treeLength, 32, handleSimulate);
-        }
-        foreach (var customJob in customPostJobs) {
-            customJob.ReturnToPool();
-        }
-        customPostJobs.Clear();
-        
-        handleSimulate = jobApplySimulation.Schedule(_memoryBus.treeCount, 1, handleSimulate);
-        
         return handleSimulate;
     }
 
