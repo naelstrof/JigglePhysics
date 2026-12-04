@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -13,8 +14,6 @@ public struct JiggleJobSimulate : IJobParallelFor {
     public double timeStamp;
     public float3 gravity;
     public int timeIncrements;
-    
-    public int sceneColliderCount;
 
     [ReadOnly] [NativeDisableParallelForRestriction]
     public NativeArray<JiggleTransform> inputPoses;
@@ -40,7 +39,6 @@ public struct JiggleJobSimulate : IJobParallelFor {
         broadPhaseMap = bus.broadPhaseMap;
         globalCell = bus.globalCell;
         gravity = Physics.gravity;
-        sceneColliderCount = 0;
         deltaTimeSquared = fixedDeltaTime * fixedDeltaTime;
         timeIncrements = 1;
     }
@@ -51,7 +49,6 @@ public struct JiggleJobSimulate : IJobParallelFor {
         outputPoses = bus.simulationOutputPoseData;
         personalColliders = bus.personalColliders;
         sceneColliders = bus.sceneColliders;
-        sceneColliderCount = bus.sceneColliderCount;
         broadPhaseMap = bus.broadPhaseMap;
         globalCell = bus.globalCell;
     }
@@ -161,13 +158,15 @@ public struct JiggleJobSimulate : IJobParallelFor {
         }
     }
 
-    quaternion FromToRotationFromNormalizedVectors(float3 from, float3 to) {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static quaternion FromToRotationFromNormalizedVectors(float3 from, float3 to) {
         var axis = math.normalizesafe(math.cross(from, to), new float3(0f, 0f, 1f));
         var angle = math.acos(math.clamp(math.dot(from, to), -1f, 1f));
         return quaternion.AxisAngle(axis, angle);
     }
 
-    float float3Angle(float3 a, float3 b) {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float float3Angle(float3 a, float3 b) {
         return math.acos(math.dot(
                     math.normalizesafe(a, new float3(0,0,1)), 
                     math.normalizesafe(b, new float3(0,0,1))
@@ -175,7 +174,7 @@ public struct JiggleJobSimulate : IJobParallelFor {
     }
     
 
-    private unsafe float3 DoDepenetration(JigglePoint* point, JigglePoint* otherPoint, JiggleCollider collider) {
+    private static unsafe float3 DoDepenetration(JigglePoint* point, JigglePoint* otherPoint, JiggleCollider collider) {
         if (!collider.enabled || !point->hasTransform || !otherPoint->hasTransform || point->worldRadius == 0f || otherPoint->worldRadius == 0f) {
             return new float3(0f, 0f, 0f);
         }
@@ -294,7 +293,8 @@ public struct JiggleJobSimulate : IJobParallelFor {
         return new float3(0f, 0f, 0f);
     }
 
-    private void ClosestPointOnSegment(float3 point, float3 segA, float3 segB, out float3 closest) {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ClosestPointOnSegment(float3 point, float3 segA, float3 segB, out float3 closest) {
         var ab = segB - segA;
         var lengthSq = math.dot(ab, ab);
         if (lengthSq == 0f) {
@@ -305,7 +305,8 @@ public struct JiggleJobSimulate : IJobParallelFor {
         closest = segA + t * ab;
     }
 
-    private void ClosestPointsOnTwoSegments(float3 a0, float3 a1, float3 b0, float3 b1, out float3 closestA, out float3 closestB, out float tB) {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ClosestPointsOnTwoSegments(float3 a0, float3 a1, float3 b0, float3 b1, out float3 closestA, out float3 closestB, out float tB) {
         var d1 = a1 - a0;
         var d2 = b1 - b0;
         var r = a0 - b0;
@@ -346,7 +347,8 @@ public struct JiggleJobSimulate : IJobParallelFor {
         tB = t;
     }
     
-    private float3 GetClosestPointOnLineSegment(float3 inputPoint, float3 segmentPoint1, float3 segmentPoint2, out float tValue) {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float3 GetClosestPointOnLineSegment(float3 inputPoint, float3 segmentPoint1, float3 segmentPoint2, out float tValue) {
         tValue = 0f;
         var segment = segmentPoint2 - segmentPoint1;
         var segmentLengthSq = math.dot(segment, segment);
@@ -358,7 +360,7 @@ public struct JiggleJobSimulate : IJobParallelFor {
         return segmentPoint1 + tValue * segment;
     }
 
-    private unsafe void DepenetrateCollider(JiggleTreeJobData tree, JigglePoint* point, JigglePoint* parent, JiggleCollider collider) {
+    private static unsafe void DepenetrateCollider(JiggleTreeJobData tree, JigglePoint* point, JigglePoint* parent, JiggleCollider collider) {
         var collisionDepenetration = new float3(0f, 0f, 0f);
         collisionDepenetration = DoDepenetration(point, parent, collider);
         var maxDepenetrationMagnitude = math.length(collisionDepenetration);
@@ -372,7 +374,7 @@ public struct JiggleJobSimulate : IJobParallelFor {
         point->workingPosition += collisionDepenetration;
     }
 
-    private unsafe bool ContainsIndex(int* array, int arrayCount, int index) {
+    private static unsafe bool ContainsIndex(int* array, int arrayCount, int index) {
         for (int i = 0; i < arrayCount; i++) {
             if (array[i] == index) {
                 return true;
@@ -380,6 +382,7 @@ public struct JiggleJobSimulate : IJobParallelFor {
         }
         return false;
     }
+    
     private unsafe void Constrain(ref JiggleTreeJobData tree) {
         for (int i = 0; i < tree.pointCount; i++) {
             var point = tree.points+i;
@@ -636,7 +639,7 @@ public struct JiggleJobSimulate : IJobParallelFor {
         }
     }
 
-    private bool Validate(JiggleTreeJobData tree) {
+    private bool Validate(ref JiggleTreeJobData tree) {
         if (!tree.GetIsValid(out string failReason)) {
             throw new InvalidOperationException(failReason);
         }
@@ -647,7 +650,7 @@ public struct JiggleJobSimulate : IJobParallelFor {
     public void Execute(int index) {
         var tree = jiggleTrees[index];
         #if UNITY_EDITOR
-        if (!Validate(tree)) {
+        if (!Validate(ref tree)) {
             return;
         }
         #endif
