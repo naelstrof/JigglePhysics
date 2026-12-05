@@ -234,10 +234,10 @@ public class JiggleSimulationTests {
         var cachedData = root.GetJiggleRigData().transformCachedData;
         AdvanceSteps(3);
 #if UNITY_6000_4_OR_NEWER
-        var transformIds = new List<EntityId>(Array.ConvertAll(cachedData, x => x.bone.GetEntityId()));
+        var transformIds = new List<EntityId>(Array.ConvertAll(cachedData.ToArray(), x => x.bone.GetEntityId()));
         HashSet<EntityId> traversedIds = new();
 #else
-        var transformIds = new List<int>(Array.ConvertAll(cachedData, x => x.bone.GetInstanceID()));
+        var transformIds = new List<int>(Array.ConvertAll(cachedData.ToArray(), x => x.bone.GetInstanceID()));
         HashSet<int> traversedIds = new();
 #endif
         for (int i = 0; i < root.GetPointCount(); i++) {
@@ -349,7 +349,8 @@ public class JiggleSimulationTests {
         stopwatch.Stop();
 
         var averageMilliseconds = stopwatch.Elapsed.TotalMilliseconds / measuredSteps;
-        UnityEngine.Debug.Log($"JigglePhysics PlayMode benchmark: {rigCount} rigs x {boneCount} bones, " +
+        Assert.Less(averageMilliseconds, 2f, "Expected average simulation time per step to be less than 2 ms. Major performance regressions may have occurred.");
+        Debug.Log($"JigglePhysics PlayMode benchmark: {rigCount} rigs x {boneCount} bones, " +
                               $"{warmupSteps} warm-up + {measuredSteps} measured steps: " +
                               $"{stopwatch.Elapsed.TotalMilliseconds:F2} ms total, {averageMilliseconds:F3} ms/step.");
     }

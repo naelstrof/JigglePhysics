@@ -24,15 +24,22 @@ public class JiggleMemoryBusTests {
     private static readonly FieldInfo JiggleJobsMemoryBusField = typeof(JiggleJobs).GetField("_memoryBus", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo JiggleRendererHandleField = typeof(JiggleRenderer).GetField("handleRender", BindingFlags.Static | BindingFlags.NonPublic);
     private static readonly FieldInfo JiggleRendererHasHandleField = typeof(JiggleRenderer).GetField("hasHandleRender", BindingFlags.Static | BindingFlags.NonPublic);
-    private static readonly FieldInfo JiggleRigDataField = typeof(JiggleRig).GetField("jiggleRigData", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo JiggleRigDataCacheLookupField = typeof(JiggleRigData).GetField("transformToCachedDataMap", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo JiggleSegmentRecoveredRigDataField = typeof(JiggleTreeSegment).GetField("recoveredRigData", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo JiggleSegmentHasRecoveredCacheField = typeof(JiggleTreeSegment).GetField("hasRecoveredCache", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly MethodInfo UpdatePendingParameters = typeof(JigglePhysics).GetMethod("UpdatePendingParameters", BindingFlags.Static | BindingFlags.NonPublic);
 
     private readonly List<GameObject> gameObjects = new();
     private readonly List<JiggleTree> trees = new();
     private JiggleMemoryBus bus;
+
+    private sealed class TestParameterProvider : IJiggleParameterProvider {
+        private readonly JiggleRigData rigData;
+
+        public TestParameterProvider(JiggleRigData rigData) {
+            this.rigData = rigData;
+        }
+
+        public JiggleRigData GetJiggleRigData() => rigData;
+        public bool HasAnimatedParameters => false;
+    }
 
     [SetUp]
     public void SetUp() {
@@ -78,6 +85,50 @@ public class JiggleMemoryBusTests {
             }
         }
         gameObjects.Clear();
+    }
+
+    [Test]
+    public void BuildNormalizedDistanceReusesBuildListArrayAndLookup() {
+        var root = CreateTransform("cache-root");
+        var middle = CreateTransform("cache-middle");
+        var leaf = CreateTransform("cache-leaf");
+        middle.SetParent(root, false);
+        middle.localPosition = Vector3.right;
+        leaf.SetParent(middle, false);
+        leaf.localPosition = Vector3.right * 2f;
+
+        var rigData = JiggleRigData.Default();
+        rigData.rootBone = root;
+        rigData.BuildNormalizedDistanceFromRootList();
+
+        var cacheArray = rigData.transformCachedData;
+        var lookup = JiggleRigDataCacheLookupField.GetValue(rigData);
+        middle.localPosition = Vector3.right * 3f;
+        leaf.localPosition = Vector3.right;
+        rigData.BuildNormalizedDistanceFromRootList();
+
+        Assert.AreSame(cacheArray, rigData.transformCachedData);
+        Assert.AreSame(lookup, JiggleRigDataCacheLookupField.GetValue(rigData));
+        Assert.AreEqual(0.75f, rigData.GetCache(middle).normalizedDistanceFromRoot, 0.0001f);
+    }
+
+    [Test]
+    public void BuildNormalizedDistanceClearsStaleLookupEntries() {
+        var root = CreateTransform("cache-root");
+        var child = CreateTransform("cache-child");
+        child.SetParent(root, false);
+
+        var rigData = JiggleRigData.Default();
+        rigData.rootBone = root;
+        rigData.BuildNormalizedDistanceFromRootList();
+        var lookup = JiggleRigDataCacheLookupField.GetValue(rigData);
+        child.SetParent(null, false);
+
+        rigData.BuildNormalizedDistanceFromRootList();
+
+        Assert.AreSame(lookup, JiggleRigDataCacheLookupField.GetValue(rigData));
+        Assert.AreEqual(1, rigData.transformCachedData.Count);
+        Assert.Throws<System.Collections.Generic.KeyNotFoundException>(() => rigData.GetCache(child));
     }
 
 
