@@ -263,28 +263,27 @@ public struct JiggleRigData {
     }
 
     public void OnDrawGizmosSelected() {
-        unsafe {
-            if (jiggleColliders != null) {
-                var count = jiggleColliders.Length;
-                for(int i=0;i<count;i++) {
-                    jiggleColliders[i].OnDrawGizmosSelected();
-                }
-            }
-        
-            if (!rootBone) return;
-            Gizmos.color = new Color(0.9607844f, 0.9607844f, 0.9607844f, 1f);
-            JiggleTree jiggleTree = null;
-            JigglePhysics.CreateJiggleTree(this, ref jiggleTree);
-            var pointCount = jiggleTree.pointCount;
-            var cam = Camera.current;
-            for (var index = 0; index < pointCount; index++) {
-                var simulatedPoint = jiggleTree.GetPoint(index);
-                if (simulatedPoint.parentIndex == -1) continue;
-                var parentPoint = jiggleTree.GetPoint(simulatedPoint.parentIndex);
-                if (!parentPoint.hasTransform) continue;
-                DrawBone(parentPoint.verlet.position, simulatedPoint.verlet.position, jiggleTree.bones[index].lossyScale, parentPoint.parameters.collisionRadius, parentPoint.parameters.angleLimit, cam);
+        if (jiggleColliders != null) {
+            var count = jiggleColliders.Length;
+            for(int i=0;i<count;i++) {
+                jiggleColliders[i].OnDrawGizmosSelected();
             }
         }
+    
+        if (!rootBone) return;
+        Gizmos.color = new Color(0.9607844f, 0.9607844f, 0.9607844f, 1f);
+        JiggleTree jiggleTree = null;
+        JigglePhysics.CreateJiggleTree(this, ref jiggleTree);
+        var pointCount = jiggleTree.pointCount;
+        var cam = Camera.current;
+        for (var index = 0; index < pointCount; index++) {
+            var simulatedPoint = jiggleTree.GetPoint(index);
+            if (simulatedPoint.parentIndex == -1) continue;
+            var parentPoint = jiggleTree.GetPoint(simulatedPoint.parentIndex);
+            if (!parentPoint.hasTransform) continue;
+            DrawBone(parentPoint.verlet.position, simulatedPoint.verlet.position, jiggleTree.bones[index].lossyScale, parentPoint.parameters.collisionRadius, parentPoint.parameters.angleLimit, cam);
+        }
+        jiggleTree.DisposeImmediate();
     }
     
     private static void DrawWireDisc(Vector3 center, Vector3 normal, float radius, int segmentCount = 32) {
