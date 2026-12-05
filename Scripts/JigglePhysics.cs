@@ -230,7 +230,7 @@ public static class JigglePhysics {
             var tree = segment.ParameterTree;
             var pointIndices = segment.ParameterPointIndices;
             if (tree != null && pointIndices.Count > 0) {
-                var rigData = segment.GetParameterRigData(out var providerCache);
+                var rigData = segment.jiggleRigData;
                 for (int i = 0; i < pointIndices.Count; i++) {
                     var pointIndex = pointIndices[i];
                     if (pointIndex < 0 || pointIndex >= tree.pointCount) {
@@ -241,7 +241,7 @@ public static class JigglePhysics {
                         continue;
                     }
 
-                    var cache = segment.GetCacheOrRebuild(ref rigData, providerCache, bone);
+                    var cache = segment.GetCacheOrRebuild(ref rigData, bone);
                     var point = tree.GetPoint(pointIndex);
                     rigData.GetJiggleBoneParameter(ref point.parameters, cache.normalizedDistanceFromRoot);
                     if (point.hasTransform && ((rigData.excludeRoot && bone == rigData.rootBone) || rigData.GetIsExcluded(bone))) {

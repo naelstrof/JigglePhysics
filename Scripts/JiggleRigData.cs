@@ -27,7 +27,7 @@ public struct JiggleRigData {
     [SerializeField] public bool excludeRoot;
     [SerializeField] public JiggleTreeInputParameters jiggleTreeInputParameters;
     [SerializeField] public Transform[] excludedTransforms;
-    [SerializeField, HideInInspector] public JiggleTransformCachedData[] transformCachedData;
+    [SerializeField, HideInInspector] public List<JiggleTransformCachedData> transformCachedData;
     [SerializeField] public JiggleColliderSerializable[] jiggleColliders;
     
     [NonSerialized]
@@ -47,7 +47,7 @@ public struct JiggleRigData {
                 serializedVersion = "v0.0.1";
                 return true;
             case "v0.0.1": // rest pose is now serialized on author, generate if missing.
-                var length = transformCachedData.Length;
+                var length = transformCachedData.Count;
                 for (int i = 0; i < length; i++) {
                     var cachedData = transformCachedData[i];
                     var t = cachedData.bone;
@@ -65,7 +65,7 @@ public struct JiggleRigData {
     }
 
     public void ResampleRestPose() {
-        var length = transformCachedData.Length;
+        var length = transformCachedData.Count;
         for (int i = 0; i < length; i++) {
             var cachedData = transformCachedData[i];
             var t = cachedData.bone;
@@ -79,7 +79,7 @@ public struct JiggleRigData {
     }
 
     public void SnapToRestPose() {
-        var length = transformCachedData.Length;
+        var length = transformCachedData.Count;
         for (int i = 0; i < length; i++) {
             var cachedData = transformCachedData[i];
             var t = cachedData.bone;
@@ -89,8 +89,9 @@ public struct JiggleRigData {
     }
 
     public void RegenerateCacheLookup() {
-        transformToCachedDataMap = new Dictionary<Transform, JiggleTransformCachedData>();
-        var count = transformCachedData.Length;
+        transformToCachedDataMap ??= new Dictionary<Transform, JiggleTransformCachedData>();
+        transformToCachedDataMap.Clear();
+        var count = transformCachedData.Count;
         for (int i = 0; i < count; i++) {
             var cachedData = transformCachedData[i];
             transformToCachedDataMap[cachedData.bone] = cachedData;
@@ -147,9 +148,8 @@ public struct JiggleRigData {
             return;
         }
         JigglePhysics.VisitForLength(rootBone, this, rootBone.position, 0f, out var totalLength);
-        var data = new List<JiggleTransformCachedData>();
-        VisitAndSetCacheData(data, rootBone, rootBone.position, 0f, totalLength);
-        transformCachedData = data.ToArray();
+        transformCachedData.Clear();
+        VisitAndSetCacheData(transformCachedData, rootBone, rootBone.position, 0f, totalLength);
         RegenerateCacheLookup();
     }
     
@@ -212,10 +212,10 @@ public struct JiggleRigData {
     
     public bool GetHasRootTransformError() => !rootBone;
     public bool GetCacheIsValid() {
-        if (transformCachedData is not { Length: > 0 } || transformToCachedDataMap == null || transformToCachedDataMap.Count != transformCachedData.Length) {
+        if (transformCachedData is not { Count: > 0 } || transformToCachedDataMap == null || transformToCachedDataMap.Count != transformCachedData.Count) {
             return false;
         }
-        var count = transformCachedData.Length;
+        var count = transformCachedData.Count;
         for (int i = 0; i < count; i++) {
             if (!transformCachedData[i].bone) return false;
         }
@@ -235,11 +235,6 @@ public struct JiggleRigData {
 #endif
     }
 
-    internal void CopyCacheLookupFrom(JiggleRigData source) {
-        transformCachedData = source.transformCachedData;
-        transformToCachedDataMap = source.transformToCachedDataMap;
-    }
-    
     public void GetJiggleBoneParameter(ref JigglePointParameters parameters, float normalizedDistanceFromRoot) {
         jiggleTreeInputParameters.ToJigglePointParameters(ref parameters, normalizedDistanceFromRoot);
     }
@@ -257,7 +252,7 @@ public struct JiggleRigData {
             excludeRoot = false,
             jiggleTreeInputParameters = JiggleTreeInputParameters.Default(),
             excludedTransforms = Array.Empty<Transform>(),
-            transformCachedData = Array.Empty<JiggleTransformCachedData>(),
+            transformCachedData = new List<JiggleTransformCachedData>(),
             jiggleColliders = Array.Empty<JiggleColliderSerializable>() 
         };
     }
